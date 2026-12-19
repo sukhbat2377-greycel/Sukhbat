@@ -1,0 +1,4 @@
+# Toolchain manager file for Rokit (https://github.com/rojo-rbx/rokit).
+# Run `rokit install` in this folder to get the Rojo CLI.
+[tools]
+rojo = "rojo-rbx/rojo@7.8.1"
