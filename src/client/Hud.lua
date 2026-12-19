@@ -25,6 +25,8 @@ local WARN = Color3.fromRGB(255, 120, 90)
 
 local gui: ScreenGui
 local refs: { [string]: any } = {}
+local gearShown = false
+local gearFlashUntil = 0
 
 local function label(props: { [string]: any }): TextLabel
 	local l = Instance.new("TextLabel")
@@ -70,6 +72,14 @@ local function build()
 	gui.IgnoreGuiInset = true
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = player:WaitForChild("PlayerGui")
+	local scale = Instance.new("UIScale")
+	scale.Parent = gui
+	local function rescale()
+		local size = workspace.CurrentCamera.ViewportSize
+		scale.Scale = math.clamp(math.min(size.Y / 820, size.X / 1280), 0.55, 1)
+	end
+	rescale()
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 
 	-- overlays (cold / pain)
 	local cold = Instance.new("Frame")
@@ -87,19 +97,30 @@ local function build()
 	pain.Parent = gui
 	refs.pain = pain
 
+	local black = Instance.new("Frame")
+	black.Name = "Fade"
+	black.Size = UDim2.fromScale(1, 1)
+	black.BackgroundColor3 = Color3.new(0, 0, 0)
+	black.BackgroundTransparency = 1
+	black.BorderSizePixel = 0
+	black.ZIndex = 50
+	black.Parent = gui
+	refs.black = black
+
 	-- top left: where am I
 	local alt = label({
 		Name = "Altitude",
 		Position = UDim2.new(0, 24, 0, 18),
-		Size = UDim2.new(0, 400, 0, 40),
+		Size = UDim2.new(0, 400, 0, 30),
 		Font = FONT_BOLD,
-		TextSize = 34,
+		TextSize = 26,
+		TextTransparency = 0.15,
 	})
 	alt.Parent = gui
 	refs.alt = alt
 	local section = label({
 		Name = "Section",
-		Position = UDim2.new(0, 26, 0, 58),
+		Position = UDim2.new(0, 26, 0, 50),
 		Size = UDim2.new(0, 400, 0, 20),
 		TextSize = 16,
 		TextColor3 = DIM,
@@ -108,7 +129,7 @@ local function build()
 	refs.section = section
 	local climate = label({
 		Name = "Climate",
-		Position = UDim2.new(0, 26, 0, 80),
+		Position = UDim2.new(0, 26, 0, 70),
 		Size = UDim2.new(0, 420, 0, 20),
 		TextSize = 15,
 		TextColor3 = DIM,
@@ -117,7 +138,7 @@ local function build()
 	refs.climate = climate
 	local status = label({
 		Name = "Status",
-		Position = UDim2.new(0, 26, 0, 102),
+		Position = UDim2.new(0, 26, 0, 90),
 		Size = UDim2.new(0, 420, 0, 20),
 		TextSize = 15,
 		TextColor3 = WARN,
@@ -136,6 +157,7 @@ local function build()
 		TextYAlignment = Enum.TextYAlignment.Top,
 		TextColor3 = DIM,
 		RichText = true,
+		Visible = false,
 	})
 	gear.Parent = gui
 	refs.gear = gear
@@ -233,6 +255,7 @@ local function build()
 		TextWrapped = true,
 		TextTransparency = 1,
 		TextStrokeTransparency = 1,
+		ZIndex = 60,
 	})
 	thought.Parent = gui
 	refs.thought = thought
@@ -242,7 +265,7 @@ local function build()
 	help.Name = "Controls"
 	help.AnchorPoint = Vector2.new(1, 1)
 	help.Position = UDim2.new(1, -24, 1, -24)
-	help.Size = UDim2.new(0, 300, 0, 290)
+	help.Size = UDim2.new(0, 300, 0, 306)
 	help.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
 	help.BackgroundTransparency = 0.35
 	help.BorderSizePixel = 0
@@ -270,6 +293,7 @@ local function build()
 			"<b>F</b>  place a piton or ice screw",
 			"<b>X</b>  let go",
 			"<b>H</b>  treat injuries   <b>U</b>  untie",
+			"<b>I</b>  check your gear",
 			"",
 			"On the rope: <b>W</b> climb it, <b>S</b> lower.",
 		}, "\n"),
@@ -368,7 +392,9 @@ end
 --------------------------------------------------------------------------------
 
 local function sectionAt(height: number): string
-	if height < 2 then
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if height < 8 and root and root.Position.Z < Config.WorldOrigin.Z - 12 then
 		return "Base Camp"
 	end
 	for _, s in RouteData.Sections do
@@ -430,11 +456,11 @@ local function update()
 	local air = player:GetAttribute("AirTemp")
 	local body = player:GetAttribute("BodyTemp") or 37
 	refs.climate.Text = string.format(
-		"%s  ·  %s  ·  Air %s  ·  Body %.1f°C",
+		"%s  ·  %s  ·  %s%s",
 		weather,
 		clockText(),
 		if air then string.format("%d°C", math.floor(air + 0.5)) else "--",
-		body
+		if body < 36.5 then string.format("  ·  body %.1f°C", body) else ""
 	)
 
 	local st = {}
@@ -457,8 +483,23 @@ local function update()
 	end
 	refs.status.Text = table.concat(st, "  ·  ")
 
-	refs.gear.Text = gearText()
+	local nearRack = false
+	local character0 = player.Character
+	local root0 = character0 and character0:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local world = workspace:FindFirstChild("ClimbWorld")
+	local rack = world and world:FindFirstChild("Markers") and (world :: any).Markers:FindFirstChild("GearRack")
+	if root0 and rack then
+		nearRack = (root0.Position - rack.Position).Magnitude < 26
+	end
+	refs.gear.Visible = gearShown or nearRack or os.clock() < gearFlashUntil
+	if refs.gear.Visible then
+		refs.gear.Text = gearText()
+	end
 
+	local working = State.Mode ~= "Ground" or State.Stamina < State.MaxStamina - 1 or State.Grip < 0.98
+	refs.stamina.Visible = working
+	refs.gripFill.Parent.Visible = working
+	refs.barLabel.Visible = working or State.TiedIn
 	local max = State.MaxStamina
 	refs.staminaFill.Size = UDim2.fromScale(math.clamp(State.Stamina / Config.Stamina.Max, 0, 1), 1)
 	refs.staminaCap.Size = UDim2.fromScale(1 - max / Config.Stamina.Max, 1)
@@ -470,10 +511,17 @@ local function update()
 		refs.staminaFill.BackgroundColor3 = WHITE
 	end
 	refs.gripFill.Size = UDim2.fromScale(State.Grip, 1)
-	refs.barLabel.Text = if State.Slipping
+	local rope = if State.TiedIn
+		then string.format(
+			"  ·  ROPE %d / %d m",
+			math.floor(State.RopeUsed * Config.MetersPerStud),
+			math.floor(Config.Rope.Length * Config.MetersPerStud)
+		)
+		else ""
+	refs.barLabel.Text = (if State.Slipping
 		then "YOUR GRIP IS FAILING"
 		elseif State.Resting then "SHAKING OUT"
-		else "STAMINA  ·  CHALK"
+		else "STAMINA  ·  CHALK") .. rope
 	refs.hint.Text = State.Hint
 
 	local busyText = ({ Chalk = "Chalking up...", Place = "Placing protection...", Treat = "Treating injuries..." })[State.Busy or ""]
@@ -498,9 +546,32 @@ function Hud.start()
 		end
 		return Enum.ContextActionResult.Pass
 	end, false, Enum.KeyCode.K)
-	-- show the controls the first time
-	if not player:GetAttribute("TutorialDone") then
-		refs.help.Visible = true
+	ContextActionService:BindAction("ClimbGear", function(_, inputState)
+		if inputState == Enum.UserInputState.Begin then
+			gearShown = not gearShown
+		end
+		return Enum.ContextActionResult.Pass
+	end, false, Enum.KeyCode.I)
+	player.AttributeChanged:Connect(function(name)
+		if string.sub(name, 1, 5) == "Gear_" then
+			gearFlashUntil = os.clock() + 4
+		end
+	end)
+
+	-- dying: the world goes dark, then you wake at the last camp
+	local function onCharacter(char: Model)
+		local black = refs.black
+		TweenService:Create(black, TweenInfo.new(2.5), { BackgroundTransparency = 1 }):Play()
+		local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
+		if hum then
+			hum.Died:Connect(function()
+				TweenService:Create(black, TweenInfo.new(1.6), { BackgroundTransparency = 0 }):Play()
+			end)
+		end
+	end
+	player.CharacterAdded:Connect(onCharacter)
+	if player.Character then
+		task.spawn(onCharacter, player.Character)
 	end
 	RunService.RenderStepped:Connect(update)
 end

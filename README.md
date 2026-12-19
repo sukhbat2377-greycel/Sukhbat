@@ -5,10 +5,23 @@ A slow, serious mountain climbing game for Roblox. You climb alone up the
 time. You manage your forearm stamina, chalk, rope, protection, the cold and
 the weather. Falls hurt. Long falls kill.
 
-The mood is inspired by solo-climbing manga. All characters, places, story and
-art here are original.
+The mood is inspired by solo-climbing manga: a real-looking mountain of rock,
+snow and ice, cold fog and wind, isolation, exhaustion and real danger. All
+characters, places, story and art here are original.
 
 ## What is in the game
+
+- **A real mountain.** The face rises out of a snowy valley between rock
+  buttresses that step back as they climb, with snow lying on every step above
+  the snowline and a ring of distant peaks fading into the haze. Holds are the
+  rock itself, marked only by faint chalk from earlier climbers. The terrain is
+  baked into the place once (the `ClimbTerrainVersion` attribute on Terrain);
+  raise `MountainBuilder.TerrainVersion` to rebuild it.
+- **Mood.** Grey, washed-out light, fog that thickens in bad weather, wind
+  that grows louder with height, your own breathing when you tire, a heartbeat
+  when you are hurt or freezing, and a quiet inner voice that speaks now and
+  then. The HUD stays out of the way: the stamina bars show only while you
+  climb, and your gear list only at the gear tarp or when you press I.
 
 - **Hold-by-hold climbing.** Grab the wall with E, then reach with one hand at a
   time using WASD. There are six hold types: jug, edge, pinch, pocket, crimp
@@ -24,7 +37,7 @@ art here are original.
   ankle (you walk slower) or hurt a hand (you drain faster), and long falls are
   fatal. Crash pads, snow and a helmet soften a landing. Health does not
   regenerate by itself: press H at a first aid station or use a first aid kit.
-- **Rope and protection.** Tie in at a yellow belay station with G. Clip bolts
+- **Rope and protection.** Tie in at a belay station (two bolts and an orange sling) with G. Clip bolts
   with G, or hammer in your own pitons (F) on rock and ice screws on ice. The
   rope pays out as you climb and locks when you fall, so you drop twice your
   distance above your last clip. While hanging on the rope, W climbs it, S
@@ -35,8 +48,8 @@ art here are original.
 - **Cold and altitude.** Air gets colder with height, at night and in bad
   weather, and wind chill makes it worse. Your body temperature falls: first
   your fingers go numb (worse grip, lower max stamina), then hypothermia sets
-  in and costs health. A down jacket, tents, the ice cave and fires warm you.
-  Above 1,250 studs the thin air lowers your max stamina.
+  in and costs health. A down jacket, tents, the ice cave and stoves warm you.
+  On the Summit Ridge the thin air lowers your max stamina.
 - **Weather and time.** The weather is shared by the server and moves between
   clear, overcast, wind, snow and storm. Storm gusts can rip at you. An in-game
   hour passes every real minute, and a headlamp switches on at night.
@@ -66,6 +79,7 @@ art here are original.
 | X | Let go |
 | H | Treat injuries |
 | U | Untie from the rope |
+| I | Check your gear |
 | K | Show or hide the controls |
 
 Gamepad and touch buttons are bound too.

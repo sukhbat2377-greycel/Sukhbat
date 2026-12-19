@@ -37,23 +37,23 @@ end
 -- Each step: what Dorj says, the objective, where to go, and the check.
 local STEPS = {
 	{
-		Say = "So you want to climb the Spire. Come here, by the fire.",
-		Goal = "Walk to old Dorj by the campfire",
+		Say = "So. You want the north face. Come here, by the stove. Sit for a moment.",
+		Goal = "Walk to Dorj by the kitchen stove",
 		Marker = "Guide",
 		Done = function()
 			return near("Guide", 12)
 		end,
 	},
 	{
-		Say = "First, chalk and a helmet. The table behind me has everything. Take what you need, or hold T to pack it all.",
-		Goal = "Take the chalk bag and helmet from the gear table",
+		Say = "Chalk and a helmet first. Everything is laid out on the tarp. Take what you need, or hold T to pack it all.",
+		Goal = "Take the chalk bag and helmet from the tarp",
 		Marker = "GearRack",
 		Done = function()
 			return (attr("Gear_Chalk") or 0) > 0 and attr("Gear_Helmet") == true
 		end,
 	},
 	{
-		Say = "The boulder. Stand under it and press E to take hold of the rock.",
+		Say = "Start small. The boulder past the camp. Stand under it and press E to take hold of the rock.",
 		Goal = "Grab the boulder (E)",
 		Marker = "Boulder",
 		Done = function()
@@ -61,7 +61,7 @@ local STEPS = {
 		end,
 	},
 	{
-		Say = "W, A, S, D move one hand at a time. Green holds are jugs, red are slopers. Climb to the top and pull yourself over the lip.",
+		Say = "W, A, S, D move one hand at a time. Look for the chalk: other climbers held those. Big edges you can hang on. Round ones take everything you have. Climb to the top and pull over the lip.",
 		Goal = "Reach the top of the boulder",
 		Marker = "Boulder",
 		Done = function()
@@ -77,7 +77,7 @@ local STEPS = {
 		end,
 	},
 	{
-		Say = "Now let go. Press X above the crash pad. Learn how the ground feels. Up there it is the last thing you feel.",
+		Say = "Now let go. Press X above the pad. Learn how the ground feels. Up there, it is the last thing you feel.",
 		Goal = "Let go (X) and drop onto the crash pad",
 		Marker = "Boulder",
 		Done = function()
@@ -93,7 +93,7 @@ local STEPS = {
 		end,
 	},
 	{
-		Say = "The tall wall. The yellow plate at its foot is a belay station. Press G there to tie in.",
+		Say = "The tall wall. See the anchor with the orange sling at its foot? Press G there to tie in.",
 		Goal = "Tie in at the lead wall's belay (G)",
 		Marker = "LeadWall",
 		Done = function()
@@ -117,7 +117,7 @@ local STEPS = {
 		end,
 	},
 	{
-		Say = "Higher up the rock turns to ice. Take the axes and crampons, then try the blue wall. E and WASD swing the axes anywhere on the ice.",
+		Say = "Higher up, the rock turns to ice. Take the axes and crampons, then try the frozen waterfall. E and WASD swing the axes anywhere on the ice.",
 		Goal = "Take ice axes and crampons, and climb the ice wall",
 		Marker = "IceWall",
 		Done = function()
@@ -133,7 +133,7 @@ local STEPS = {
 		end,
 	},
 	{
-		Say = "That is all I can teach. The route starts at the foot of the north face. Clip the first belay and go. Nobody will come for you.",
+		Say = "That is all I can teach. The route starts at the foot of the north face, between the two buttresses. Clip the first anchor and go. Nobody will come for you.",
 		Goal = "Walk to the start of the route",
 		Marker = "RouteStart",
 		Done = function()
@@ -154,12 +154,20 @@ local function build()
 	gui.Name = "ClimbTutorial"
 	gui.ResetOnSpawn = false
 	gui.Parent = player:WaitForChild("PlayerGui")
+	local scale = Instance.new("UIScale")
+	scale.Parent = gui
+	local function rescale()
+		local size = workspace.CurrentCamera.ViewportSize
+		scale.Scale = math.clamp(math.min(size.Y / 820, size.X / 1280), 0.55, 1)
+	end
+	rescale()
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 
 	local panel = Instance.new("Frame")
 	panel.Name = "Panel"
 	panel.AnchorPoint = Vector2.new(0, 1)
 	panel.Position = UDim2.new(0, 24, 1, -110)
-	panel.Size = UDim2.new(0, 420, 0, 150)
+	panel.Size = UDim2.new(0, 460, 0, 176)
 	panel.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
 	panel.BackgroundTransparency = 0.3
 	panel.BorderSizePixel = 0
@@ -176,15 +184,15 @@ local function build()
 	who.TextSize = 14
 	who.TextColor3 = Color3.fromRGB(230, 180, 90)
 	who.TextXAlignment = Enum.TextXAlignment.Left
-	who.Text = "OLD GUIDE DORJ"
+	who.Text = "DORJ"
 	who.Parent = panel
 
 	sayLabel = Instance.new("TextLabel")
 	sayLabel.BackgroundTransparency = 1
 	sayLabel.Position = UDim2.new(0, 14, 0, 28)
-	sayLabel.Size = UDim2.new(1, -28, 0, 70)
+	sayLabel.Size = UDim2.new(1, -28, 0, 96)
 	sayLabel.Font = Enum.Font.SourceSansItalic
-	sayLabel.TextSize = 19
+	sayLabel.TextSize = 18
 	sayLabel.TextWrapped = true
 	sayLabel.TextColor3 = Color3.fromRGB(240, 240, 236)
 	sayLabel.TextXAlignment = Enum.TextXAlignment.Left

@@ -16,19 +16,19 @@ local notify = Remotes.event("Notify")
 local rng = Random.new()
 
 local WEATHER_TEXT = {
-	Clear = "The sky clears. You can see the whole valley.",
-	Overcast = "Grey cloud slides over the sun.",
-	Wind = "The wind picks up. It pulls at your jacket.",
-	Snow = "Snow begins to fall. The rock gets slick.",
-	Storm = "A storm is coming over the ridge. Find a ledge.",
+	Clear = "The cloud tears open. For a moment the whole range is there.",
+	Overcast = "Grey cloud lowers onto the face. The light goes flat.",
+	Wind = "The wind rises. It pulls at the rope and at your jacket.",
+	Snow = "Snow starts to fall. The holds go slick and white.",
+	Storm = "Spindrift pours down the face. A storm is on the ridge. Find a ledge.",
 }
 
 local CLOUDS = {
-	Clear = { Cover = 0.35, Density = 0.3, Color = Color3.fromRGB(255, 255, 255) },
-	Overcast = { Cover = 0.75, Density = 0.55, Color = Color3.fromRGB(200, 200, 205) },
-	Wind = { Cover = 0.6, Density = 0.45, Color = Color3.fromRGB(220, 220, 225) },
-	Snow = { Cover = 0.85, Density = 0.7, Color = Color3.fromRGB(180, 182, 190) },
-	Storm = { Cover = 0.95, Density = 0.9, Color = Color3.fromRGB(110, 112, 120) },
+	Clear = { Cover = 0.5, Density = 0.35, Color = Color3.fromRGB(236, 238, 242) },
+	Overcast = { Cover = 0.86, Density = 0.6, Color = Color3.fromRGB(176, 180, 188) },
+	Wind = { Cover = 0.72, Density = 0.5, Color = Color3.fromRGB(196, 200, 206) },
+	Snow = { Cover = 0.92, Density = 0.75, Color = Color3.fromRGB(160, 164, 172) },
+	Storm = { Cover = 0.98, Density = 0.95, Color = Color3.fromRGB(96, 100, 110) },
 }
 
 local function pickWeather(current: string): string
@@ -123,14 +123,14 @@ local function tickPlayer(player: Player, dt: number)
 	local weather = ReplicatedStorage:GetAttribute("Weather") or "Clear"
 
 	-- height tracking (only on the route, not the practice walls)
-	local onRoute = math.abs(root.Position.X - origin.X) < Config.WallWidth / 2 + 6
+	local onRoute = math.abs(root.Position.X - origin.X) < Config.WallWidth / 2 + 6 and root.Position.Z > origin.Z - 12
 	if onRoute and height > (player:GetAttribute("BestHeight") or 0) then
 		player:SetAttribute("BestHeight", math.floor(height))
 	end
 	if onRoute and height > 6 and not player:GetAttribute("ClimbStart") then
 		player:SetAttribute("ClimbStart", workspace:GetServerTimeNow())
 	end
-	if height < 2 and root.Position.Z < origin.Z - 20 then
+	if height < 6 and root.Position.Z < origin.Z - 20 then
 		player:SetAttribute("ClimbStart", nil) -- back at base camp: timer resets
 	end
 
@@ -162,16 +162,72 @@ local function tickPlayer(player: Player, dt: number)
 	end
 end
 
-function EnvironmentService.start()
-	Lighting.ClockTime = 9
-	if not Lighting:FindFirstChildOfClass("Atmosphere") then
-		local atm = Instance.new("Atmosphere")
-		atm.Density = 0.3
-		atm.Haze = 1
-		atm.Glare = 0.3
+-- Cold, grey mountain light. Also run once in Studio so Edit mode matches.
+function EnvironmentService.setupLighting()
+	Lighting.ClockTime = 7.5
+	Lighting.GeographicLatitude = 36
+	Lighting.Brightness = 2.2
+	Lighting.Ambient = Color3.fromRGB(62, 66, 76)
+	Lighting.OutdoorAmbient = Color3.fromRGB(116, 122, 136)
+	Lighting.EnvironmentDiffuseScale = 0.7
+	Lighting.EnvironmentSpecularScale = 0.5
+	Lighting.ExposureCompensation = -0.1
+	Lighting.GlobalShadows = true
+	Lighting.ShadowSoftness = 0.35
+
+	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+	if not atm then
+		atm = Instance.new("Atmosphere")
 		atm.Parent = Lighting
 	end
-	setWeather("Clear")
+	local a = atm :: Atmosphere
+	a.Density = 0.4
+	a.Offset = 0.12
+	a.Color = Color3.fromRGB(194, 200, 212)
+	a.Decay = Color3.fromRGB(104, 114, 130)
+	a.Glare = 0.12
+	a.Haze = 2.2
+
+	local grade = Lighting:FindFirstChild("ClimbGrade") :: ColorCorrectionEffect?
+	if not grade then
+		grade = Instance.new("ColorCorrectionEffect")
+		grade.Name = "ClimbGrade"
+		grade.Parent = Lighting
+	end
+	local g = grade :: ColorCorrectionEffect
+	g.Saturation = -0.3
+	g.Contrast = 0.12
+	g.Brightness = -0.02
+	g.TintColor = Color3.fromRGB(230, 237, 250)
+
+	local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
+	if bloom then
+		bloom.Intensity = 0.25
+		bloom.Size = 30
+		bloom.Threshold = 1.6
+	end
+
+	if not Lighting:FindFirstChildOfClass("Sky") then
+		local sky = Instance.new("Sky")
+		sky.StarCount = 5000
+		sky.SunAngularSize = 12
+		sky.MoonAngularSize = 9
+		sky.Parent = Lighting
+	end
+	local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds")
+	if not clouds then
+		clouds = Instance.new("Clouds")
+		clouds.Parent = workspace.Terrain
+	end
+	local c = CLOUDS.Overcast
+	clouds.Cover = c.Cover
+	clouds.Density = c.Density
+	clouds.Color = c.Color
+end
+
+function EnvironmentService.start()
+	EnvironmentService.setupLighting()
+	setWeather("Overcast")
 
 	-- weather cycle
 	task.spawn(function()

@@ -645,7 +645,7 @@ local function clip()
 		State.flag("TiedIn")
 	else
 		if not Rope.isTiedIn() then
-			hint("Tie in at a belay station first (yellow plate).")
+			hint("Tie in at an anchor first (the one with the orange sling).")
 			return
 		end
 		if kind == "Bolt" then
@@ -667,7 +667,7 @@ local function placePiece()
 		return
 	end
 	if not Rope.isTiedIn() then
-		hint("Tie in at a belay station first (G at a yellow plate).")
+		hint("Tie in at an anchor first (G at the orange sling).")
 		return
 	end
 	if (gear("Quickdraws") or 0) <= 0 then
@@ -1122,7 +1122,7 @@ local function step(dt: number)
 	elseif State.Mode == "Hanging" then
 		State.Hint = "W climb the rope   S lower   E grab the wall   R rest"
 	elseif State.Mode == "Ground" then
-		State.Hint = "E grab   G clip/tie in   H treat injuries   U untie   K controls"
+		State.Hint = "E grab   G tie in   H treat   I gear   K controls"
 	else
 		State.Hint = "E catch a hold!"
 	end

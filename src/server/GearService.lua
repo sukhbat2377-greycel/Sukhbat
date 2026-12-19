@@ -73,6 +73,77 @@ local GIVE = {
 	end,
 }
 
+--------------------------------------------------------------------------------
+-- What the climber carries is visible: a pack, a coil of rope, a helmet.
+--------------------------------------------------------------------------------
+
+local function attach(character: Model, hostNames: { string }, name: string, props: { [string]: any }, offset: CFrame)
+	local old = character:FindFirstChild(name)
+	if old then
+		old:Destroy()
+	end
+	local host: BasePart? = nil
+	for _, hostName in hostNames do
+		local h = character:FindFirstChild(hostName)
+		if h and h:IsA("BasePart") then
+			host = h
+			break
+		end
+	end
+	if not host then
+		return
+	end
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = false
+	p.Massless = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	for k, v in props do
+		(p :: any)[k] = v
+	end
+	p.CFrame = (host :: BasePart).CFrame * offset
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = host
+	weld.Part1 = p
+	weld.Parent = p
+	p.Parent = character
+end
+
+local function dress(player: Player)
+	local character = player.Character
+	if not character or not character:FindFirstChild("Head") then
+		return
+	end
+	local torso = { "UpperTorso", "Torso" }
+	attach(character, torso, "ClimbPack", {
+		Size = Vector3.new(1.5, 1.9, 0.8),
+		Material = Enum.Material.Fabric,
+		Color = Color3.fromRGB(70, 58, 50),
+	}, CFrame.new(0, 0.05, 0.9))
+	if player:GetAttribute("Gear_Rope") then
+		attach(character, torso, "ClimbRopeCoil", {
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.45, 1.5, 1.5),
+			Material = Enum.Material.Fabric,
+			Color = Color3.fromRGB(160, 46, 44),
+		}, CFrame.new(0, 1.15, 0.9) * CFrame.Angles(0, 0, math.pi / 2))
+	elseif character:FindFirstChild("ClimbRopeCoil") then
+		(character :: any).ClimbRopeCoil:Destroy()
+	end
+	if player:GetAttribute("Gear_Helmet") then
+		attach(character, { "Head" }, "ClimbHelmet", {
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(1.4, 1.4, 1.4),
+			Material = Enum.Material.SmoothPlastic,
+			Color = Color3.fromRGB(214, 120, 40),
+		}, CFrame.new(0, 0.38, 0.05))
+	elseif character:FindFirstChild("ClimbHelmet") then
+		(character :: any).ClimbHelmet:Destroy()
+	end
+end
+
 local function giveAll(player: Player)
 	for _, fn in GIVE do
 		fn(player)
@@ -245,7 +316,14 @@ function GearService.start()
 	end)
 
 	local function hookDeath(player: Player)
+		for _, key in { "Gear_Rope", "Gear_Helmet" } do
+			player:GetAttributeChangedSignal(key):Connect(function()
+				dress(player)
+			end)
+		end
 		player.CharacterAdded:Connect(function(character)
+			character:WaitForChild("Head", 10)
+			task.defer(dress, player)
 			local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
 			if humanoid then
 				humanoid.Died:Connect(function()
@@ -258,6 +336,7 @@ function GearService.start()
 	Players.PlayerAdded:Connect(hookDeath)
 	for _, player in Players:GetPlayers() do
 		hookDeath(player)
+		task.defer(dress, player)
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		GearService.cleanPitch(player, true)

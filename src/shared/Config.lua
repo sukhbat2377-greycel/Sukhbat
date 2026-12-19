@@ -9,7 +9,7 @@ local Config = {}
 Config.WorldOrigin = Vector3.new(0, 0, 400)
 Config.WorldSeed = 1979 -- same seed = same holds every server
 Config.MetersPerStud = 0.28
-Config.BaseElevationMeters = 2650 -- base camp elevation shown on the HUD
+Config.BaseElevationMeters = 4900 -- base camp elevation shown on the HUD (summit about 5210 m)
 Config.WallWidth = 46
 
 -- Climbing --------------------------------------------------------------------
@@ -90,7 +90,7 @@ Config.Climate = {
 	NumbTemp = 35.2, -- hands go numb: grip penalty
 	HypothermiaTemp = 33.5, -- health loss
 	HypothermiaDamage = 2, -- per second
-	DeathZoneHeight = 1250, -- thin air: max stamina drops above this
+	DeathZoneHeight = 950, -- thin air: max stamina drops above this (Summit Ridge)
 	DeathZoneMaxStamina = 70,
 }
 
@@ -99,7 +99,7 @@ Config.Weather = {
 	MinDuration = 150,
 	MaxDuration = 320,
 	-- weights for the next weather state
-	Weights = { Clear = 4, Overcast = 3, Wind = 2, Snow = 2, Storm = 1 },
+	Weights = { Clear = 2, Overcast = 4, Wind = 3, Snow = 2, Storm = 1 },
 	StormDrainMultiplier = 1.3,
 	WindDrainMultiplier = 1.12,
 	StormGustChance = 0.06, -- per second while climbing in a storm, a gust forces a one-hand reaction
@@ -111,6 +111,14 @@ Config.Gear = {
 	Pitons = 10,
 	IceScrews = 6,
 	FirstAid = 2,
+}
+
+-- Sound (Creator Store audio, free to use) ------------------------------------
+Config.Audio = {
+	Wind = "rbxassetid://81404060588532", -- "Howling Wind", loops under everything
+	Storm = "rbxassetid://4175285709", -- "Blizzard", layered in bad weather
+	Breath = { "rbxassetid://9113586144", "rbxassetid://9113586280" }, -- Pro Sound Effects exhales
+	Heartbeat = "rbxassetid://176554627", -- slow heartbeat, loops when hurt or freezing
 }
 
 -- Data ------------------------------------------------------------------------
