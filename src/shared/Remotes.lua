@@ -5,17 +5,22 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local EVENTS = {
-	"ReportFall", -- client -> server: distance, cushionFactor, ropeImpactSpeed
-	"ClipAnchor", -- client -> server: anchor part
-	"UseChalk", -- client -> server
-	"TreatInjury", -- client -> server
-	"TutorialStep", -- client -> server: step index reached
 	"Notify", -- server -> client: text, kind ("thought" | "info" | "warn" | "big")
-	"ResetRope", -- server -> client: your placed protection was cleaned
+	"OpenUi", -- server -> client: screen name, data
+	"SleepFade", -- server -> client: hours, summary text
+	"Activity", -- client -> server: exertion 0..1, mode
+	"ReportFall", -- client -> server: drop in studs, impact speed, landed on rock
+	"SetO2Flow", -- client -> server: index into Config.Body.O2Flows
+	"UseItem", -- client -> server: "Bar" | "Drink" | "Dex" | "Nifedipine"
+	"DepotSet", -- client -> server: item key, wanted count / worn
+	"TentAction", -- client -> server: tent model, action, argument
+	"PitchTent", -- client -> server
+	"TutorialStep", -- client -> server: step index reached
+	"OwnRopeReset", -- client -> server: pull your own rope and protection down
 }
 
 local FUNCTIONS = {
-	"PlaceProtection", -- client -> server: position, normal -> anchor part or nil, message
+	"PlaceProtection", -- client -> server: position, normal -> anchor index or nil, message
 }
 
 local Remotes = {}

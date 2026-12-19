@@ -1,16 +1,17 @@
--- Minimal HUD: altitude, stamina, chalk, cold, gear, rope, messages and
--- the climber's own thoughts. Built entirely in code, no assets needed.
+-- The HUD: where you are, and what your body is doing. Altitude, oxygen
+-- saturation and heart rate, breath, food, water, core temperature,
+-- frostbite, bottled oxygen, pack weight and acclimatization, plus the
+-- warnings that matter. Messages and the climber's thoughts as before.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
-local ContextActionService = game:GetService("ContextActionService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Climb")
 local Config = require(Shared.Config)
-local RouteData = require(Shared.RouteData)
 local Remotes = require(Shared.Remotes)
 local State = require(script.Parent.State)
 
@@ -20,13 +21,13 @@ local player = Players.LocalPlayer
 local FONT = Enum.Font.GothamMedium
 local FONT_BOLD = Enum.Font.GothamBold
 local WHITE = Color3.fromRGB(240, 240, 236)
-local DIM = Color3.fromRGB(170, 170, 165)
+local DIM = Color3.fromRGB(165, 168, 172)
 local WARN = Color3.fromRGB(255, 120, 90)
+local AMBER = Color3.fromRGB(255, 196, 90)
+local OK = Color3.fromRGB(150, 220, 170)
 
 local gui: ScreenGui
 local refs: { [string]: any } = {}
-local gearShown = false
-local gearFlashUntil = 0
 
 local function label(props: { [string]: any }): TextLabel
 	local l = Instance.new("TextLabel")
@@ -42,27 +43,49 @@ local function label(props: { [string]: any }): TextLabel
 	return l
 end
 
-local function bar(parent: Instance, name: string, pos: UDim2, size: UDim2, color: Color3): (Frame, Frame)
-	local back = Instance.new("Frame")
-	back.Name = name
-	back.Position = pos
-	back.Size = size
-	back.AnchorPoint = Vector2.new(0.5, 0)
-	back.BackgroundColor3 = Color3.fromRGB(20, 20, 22)
-	back.BackgroundTransparency = 0.45
-	back.BorderSizePixel = 0
-	back.Parent = parent
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
-	corner.Parent = back
-	local fill = Instance.new("Frame")
-	fill.Name = "Fill"
-	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = color
-	fill.BorderSizePixel = 0
-	fill.Parent = back
-	corner:Clone().Parent = fill
-	return back, fill
+local function corner(parent: Instance, r: number?)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r or 6)
+	c.Parent = parent
+end
+
+-- One line of the vitals panel: a name, a value, and an optional bar.
+local function row(parent: Instance, order: number, name: string, withBar: boolean): { [string]: any }
+	local f = Instance.new("Frame")
+	f.Name = name
+	f.BackgroundTransparency = 1
+	f.Size = UDim2.new(1, 0, 0, if withBar then 30 else 20)
+	f.LayoutOrder = order
+	f.Parent = parent
+	local n = label({ Size = UDim2.new(0.45, 0, 0, 18), Text = name, TextSize = 13, TextColor3 = DIM, Parent = f })
+	local v = label({
+		Size = UDim2.new(0.55, 0, 0, 18),
+		Position = UDim2.fromScale(0.45, 0),
+		TextSize = 14,
+		Font = FONT_BOLD,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = "",
+		Parent = f,
+	})
+	local out = { frame = f, name = n, value = v }
+	if withBar then
+		local back = Instance.new("Frame")
+		back.Size = UDim2.new(1, 0, 0, 6)
+		back.Position = UDim2.fromOffset(0, 21)
+		back.BackgroundColor3 = Color3.fromRGB(16, 18, 22)
+		back.BackgroundTransparency = 0.3
+		back.BorderSizePixel = 0
+		back.Parent = f
+		corner(back, 3)
+		local fill = Instance.new("Frame")
+		fill.Size = UDim2.fromScale(1, 1)
+		fill.BackgroundColor3 = WHITE
+		fill.BorderSizePixel = 0
+		fill.Parent = back
+		corner(fill, 3)
+		out.fill = fill
+	end
+	return out
 end
 
 local function build()
@@ -72,234 +95,153 @@ local function build()
 	gui.IgnoreGuiInset = true
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = player:WaitForChild("PlayerGui")
-	local scale = Instance.new("UIScale")
-	scale.Parent = gui
-	local function rescale()
-		local size = workspace.CurrentCamera.ViewportSize
-		scale.Scale = math.clamp(math.min(size.Y / 820, size.X / 1280), 0.55, 1)
-	end
-	rescale()
-	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 
-	-- overlays (cold / pain)
-	local cold = Instance.new("Frame")
-	cold.Name = "ColdOverlay"
-	cold.Size = UDim2.fromScale(1, 1)
-	cold.BackgroundColor3 = Color3.fromRGB(170, 210, 255)
-	cold.BackgroundTransparency = 1
-	cold.BorderSizePixel = 0
-	cold.ZIndex = 0
-	cold.Parent = gui
-	refs.cold = cold
-	local pain = cold:Clone()
-	pain.Name = "PainOverlay"
-	pain.BackgroundColor3 = Color3.fromRGB(120, 0, 0)
-	pain.Parent = gui
-	refs.pain = pain
+	-- where you are
+	local place = Instance.new("Frame")
+	place.Name = "Place"
+	place.BackgroundColor3 = Color3.fromRGB(10, 12, 16)
+	place.BackgroundTransparency = 0.45
+	place.Position = UDim2.fromOffset(16, 52)
+	place.Size = UDim2.fromOffset(250, 74)
+	place.Parent = gui
+	corner(place, 8)
+	refs.where = label({ Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 18), TextSize = 13, TextColor3 = DIM, Text = "", Parent = place })
+	refs.altitude = label({ Position = UDim2.fromOffset(12, 22), Size = UDim2.new(1, -24, 0, 30), TextSize = 28, Font = FONT_BOLD, Text = "", Parent = place })
+	refs.sky = label({ Position = UDim2.fromOffset(12, 52), Size = UDim2.new(1, -24, 0, 16), TextSize = 12, TextColor3 = DIM, Text = "", Parent = place })
 
-	local black = Instance.new("Frame")
-	black.Name = "Fade"
-	black.Size = UDim2.fromScale(1, 1)
-	black.BackgroundColor3 = Color3.new(0, 0, 0)
-	black.BackgroundTransparency = 1
-	black.BorderSizePixel = 0
-	black.ZIndex = 50
-	black.Parent = gui
-	refs.black = black
-
-	-- top left: where am I
-	local alt = label({
-		Name = "Altitude",
-		Position = UDim2.new(0, 24, 0, 18),
-		Size = UDim2.new(0, 400, 0, 30),
+	-- the body
+	local panel = Instance.new("Frame")
+	panel.Name = "Vitals"
+	panel.BackgroundColor3 = Color3.fromRGB(10, 12, 16)
+	panel.BackgroundTransparency = 0.45
+	panel.Position = UDim2.fromOffset(16, 134)
+	panel.Size = UDim2.fromOffset(250, 0)
+	panel.AutomaticSize = Enum.AutomaticSize.Y
+	panel.Parent = gui
+	corner(panel, 8)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 12)
+	pad.PaddingRight = UDim.new(0, 12)
+	pad.PaddingTop = UDim.new(0, 8)
+	pad.PaddingBottom = UDim.new(0, 8)
+	pad.Parent = panel
+	local list = Instance.new("UIListLayout")
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Padding = UDim.new(0, 2)
+	list.Parent = panel
+	refs.spo2 = row(panel, 1, "Oxygen saturation", true)
+	refs.breath = row(panel, 2, "Breath", true)
+	refs.energy = row(panel, 3, "Energy", true)
+	refs.water = row(panel, 4, "Water", true)
+	refs.core = row(panel, 5, "Core temperature", false)
+	refs.frost = row(panel, 6, "Frostbite", false)
+	refs.o2 = row(panel, 7, "Bottled oxygen", false)
+	refs.pack = row(panel, 8, "Pack", false)
+	refs.acclim = row(panel, 9, "Acclimatized to", false)
+	refs.status = label({
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		TextWrapped = true,
+		TextSize = 13,
 		Font = FONT_BOLD,
-		TextSize = 26,
-		TextTransparency = 0.15,
-	})
-	alt.Parent = gui
-	refs.alt = alt
-	local section = label({
-		Name = "Section",
-		Position = UDim2.new(0, 26, 0, 50),
-		Size = UDim2.new(0, 400, 0, 20),
-		TextSize = 16,
-		TextColor3 = DIM,
-	})
-	section.Parent = gui
-	refs.section = section
-	local climate = label({
-		Name = "Climate",
-		Position = UDim2.new(0, 26, 0, 70),
-		Size = UDim2.new(0, 420, 0, 20),
-		TextSize = 15,
-		TextColor3 = DIM,
-	})
-	climate.Parent = gui
-	refs.climate = climate
-	local status = label({
-		Name = "Status",
-		Position = UDim2.new(0, 26, 0, 90),
-		Size = UDim2.new(0, 420, 0, 20),
-		TextSize = 15,
 		TextColor3 = WARN,
+		LayoutOrder = 10,
+		Text = "",
+		Parent = panel,
 	})
-	status.Parent = gui
-	refs.status = status
 
-	-- right: gear and rope
-	local gear = label({
-		Name = "Gear",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -24, 0, 70),
-		Size = UDim2.new(0, 260, 0, 260),
-		TextSize = 15,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		TextColor3 = DIM,
-		RichText = true,
-		Visible = false,
-	})
-	gear.Parent = gui
-	refs.gear = gear
-
-	-- bottom: stamina + chalk
-	local stamina, staminaFill = bar(gui, "Stamina", UDim2.new(0.5, 0, 1, -64), UDim2.new(0, 360, 0, 9), WHITE)
-	refs.stamina, refs.staminaFill = stamina, staminaFill
-	local cap = Instance.new("Frame")
-	cap.Name = "Cap"
-	cap.AnchorPoint = Vector2.new(1, 0)
-	cap.Position = UDim2.fromScale(1, 0)
-	cap.Size = UDim2.fromScale(0, 1)
-	cap.BackgroundColor3 = Color3.fromRGB(90, 30, 30)
-	cap.BackgroundTransparency = 0.2
-	cap.BorderSizePixel = 0
-	cap.Parent = stamina
-	refs.staminaCap = cap
-	local _, gripFill = bar(gui, "Grip", UDim2.new(0.5, 0, 1, -50), UDim2.new(0, 360, 0, 4), Color3.fromRGB(200, 205, 215))
-	refs.gripFill = gripFill
-	local barLabel = label({
-		Name = "BarLabel",
+	-- centre: title, thought, hint, busy bar
+	refs.title = label({
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 1, -42),
-		Size = UDim2.new(0, 360, 0, 16),
-		TextSize = 12,
-		TextColor3 = DIM,
+		Position = UDim2.new(0.5, 0, 0.16, 0),
+		Size = UDim2.new(0.8, 0, 0, 44),
+		TextSize = 36,
+		Font = Enum.Font.Antique,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Text = "STAMINA  ·  CHALK",
+		TextTransparency = 1,
+		TextStrokeTransparency = 1,
+		Text = "",
+		Parent = gui,
 	})
-	barLabel.Parent = gui
-	refs.barLabel = barLabel
-
-	local hint = label({
-		Name = "Hint",
+	refs.thought = label({
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 1, -90),
-		Size = UDim2.new(0, 800, 0, 20),
-		TextSize = 14,
-		TextColor3 = DIM,
+		Position = UDim2.new(0.5, 0, 0.27, 0),
+		Size = UDim2.new(0.6, 0, 0, 60),
+		TextSize = 22,
+		Font = Enum.Font.Antique,
+		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
+		TextColor3 = Color3.fromRGB(226, 224, 214),
+		TextTransparency = 1,
+		Text = "",
+		Parent = gui,
 	})
-	hint.Parent = gui
-	refs.hint = hint
-
-	local busy = label({
-		Name = "Busy",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0.62, 0),
-		Size = UDim2.new(0, 400, 0, 24),
-		TextSize = 18,
+	refs.hint = label({
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -110),
+		Size = UDim2.new(0.6, 0, 0, 22),
+		TextSize = 17,
+		Font = FONT_BOLD,
 		TextXAlignment = Enum.TextXAlignment.Center,
+		TextColor3 = AMBER,
+		Text = "",
+		Parent = gui,
 	})
+	local busy = Instance.new("Frame")
+	busy.AnchorPoint = Vector2.new(0.5, 1)
+	busy.Position = UDim2.new(0.5, 0, 1, -84)
+	busy.Size = UDim2.fromOffset(260, 18)
+	busy.BackgroundColor3 = Color3.fromRGB(10, 12, 16)
+	busy.BackgroundTransparency = 0.35
+	busy.Visible = false
 	busy.Parent = gui
-	refs.busy = busy
+	corner(busy, 4)
+	local busyFill = Instance.new("Frame")
+	busyFill.BackgroundColor3 = AMBER
+	busyFill.BorderSizePixel = 0
+	busyFill.Size = UDim2.fromScale(0, 1)
+	busyFill.Parent = busy
+	corner(busyFill, 4)
+	local busyText = label({ Size = UDim2.fromScale(1, 1), TextSize = 12, Font = FONT_BOLD, TextXAlignment = Enum.TextXAlignment.Center, Text = "", Parent = busy })
+	busyText.ZIndex = 2
+	refs.busy, refs.busyFill, refs.busyText = busy, busyFill, busyText
 
-	-- messages (top center)
+	-- message log
 	local log = Instance.new("Frame")
 	log.Name = "Log"
-	log.AnchorPoint = Vector2.new(0.5, 0)
-	log.Position = UDim2.new(0.5, 0, 0, 70)
-	log.Size = UDim2.new(0, 700, 0, 120)
+	log.AnchorPoint = Vector2.new(0.5, 1)
+	log.Position = UDim2.new(0.5, 0, 1, -140)
+	log.Size = UDim2.new(0.7, 0, 0, 130)
 	log.BackgroundTransparency = 1
 	log.Parent = gui
-	local layout = Instance.new("UIListLayout")
-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Padding = UDim.new(0, 4)
-	layout.Parent = log
+	local ll = Instance.new("UIListLayout")
+	ll.SortOrder = Enum.SortOrder.LayoutOrder
+	ll.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	ll.Parent = log
 	refs.log = log
 
-	-- big title (checkpoints)
-	local title = label({
-		Name = "Title",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.36),
-		Size = UDim2.new(0, 900, 0, 60),
-		Font = FONT_BOLD,
-		TextSize = 44,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextTransparency = 1,
-		TextStrokeTransparency = 1,
-	})
-	title.Parent = gui
-	refs.title = title
-
-	-- inner voice
-	local thought = label({
-		Name = "Thought",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -120),
-		Size = UDim2.new(0, 900, 0, 40),
-		Font = Enum.Font.SourceSansItalic,
-		TextSize = 26,
-		TextXAlignment = Enum.TextXAlignment.Center,
+	-- controls
+	refs.help = label({
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -16, 1, -16),
+		Size = UDim2.fromOffset(330, 200),
+		TextSize = 13,
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextYAlignment = Enum.TextYAlignment.Bottom,
 		TextWrapped = true,
-		TextTransparency = 1,
-		TextStrokeTransparency = 1,
-		ZIndex = 60,
-	})
-	thought.Parent = gui
-	refs.thought = thought
-
-	-- controls panel
-	local help = Instance.new("Frame")
-	help.Name = "Controls"
-	help.AnchorPoint = Vector2.new(1, 1)
-	help.Position = UDim2.new(1, -24, 1, -24)
-	help.Size = UDim2.new(0, 300, 0, 306)
-	help.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
-	help.BackgroundTransparency = 0.35
-	help.BorderSizePixel = 0
-	help.Visible = false
-	help.Parent = gui
-	local hc = Instance.new("UICorner")
-	hc.CornerRadius = UDim.new(0, 8)
-	hc.Parent = help
-	local helpText = label({
-		Position = UDim2.new(0, 14, 0, 10),
-		Size = UDim2.new(1, -28, 1, -20),
-		TextSize = 14,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		TextWrapped = true,
-		RichText = true,
 		Text = table.concat({
-			"<b>CONTROLS</b>  (K to hide)",
-			"",
-			"<b>E</b>  grab the wall / catch a hold",
-			"<b>W A S D</b>  reach with one hand",
-			"<b>Space</b>  jump for a far hold (dyno)",
-			"<b>R</b> hold  shake out and rest",
-			"<b>C</b>  chalk up",
-			"<b>G</b>  tie in at a belay / clip a bolt",
-			"<b>F</b>  place a piton or ice screw",
-			"<b>X</b>  let go",
-			"<b>H</b>  treat injuries   <b>U</b>  untie",
-			"<b>I</b>  check your gear",
-			"",
-			"On the rope: <b>W</b> climb it, <b>S</b> lower.",
+			"Shift  careful steps",
+			"E  clip / unclip / clip past anchor / place protection",
+			"W / S on a steep line  jumar up / rappel down",
+			"Space at a steep face  front-point with tools",
+			"F (hold) while sliding  self-arrest",
+			"B  eat a bar     V  drink     O  oxygen flow",
+			"T  pitch tent     I  pack and medicine",
+			"H  hide this",
 		}, "\n"),
+		Parent = gui,
 	})
-	helpText.Parent = help
-	refs.help = help
 end
 
 --------------------------------------------------------------------------------
@@ -308,7 +250,9 @@ local logOrder = 0
 local function pushLog(text: string, color: Color3, duration: number)
 	logOrder += 1
 	local l = label({
-		Size = UDim2.new(1, 0, 0, 22),
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		TextWrapped = true,
 		TextSize = 17,
 		TextColor3 = color,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -345,7 +289,7 @@ local function showTitle(text: string)
 	local t = refs.title
 	t.Text = text
 	TweenService:Create(t, TweenInfo.new(1.2), { TextTransparency = 0, TextStrokeTransparency = 0.7 }):Play()
-	task.delay(4.5, function()
+	task.delay(5, function()
 		if token == titleToken then
 			TweenService:Create(t, TweenInfo.new(1.5), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 		end
@@ -381,199 +325,169 @@ function Hud.message(text: string, kind: string)
 	elseif kind == "thought" then
 		showThought(text)
 	elseif kind == "warn" then
-		pushLog(text, WARN, 4)
-	elseif kind == "hint" then
-		pushLog(text, DIM, 2)
+		pushLog(text, WARN, 6)
 	else
-		pushLog(text, WHITE, 4.5)
+		pushLog(text, WHITE, 5)
 	end
 end
 
 --------------------------------------------------------------------------------
 
-local function sectionAt(height: number): string
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if height < 8 and root and root.Position.Z < Config.WorldOrigin.Z - 12 then
-		return "Base Camp"
-	end
-	for _, s in RouteData.Sections do
-		if height < s.Top then
-			return s.Name
-		end
-	end
-	return "Summit"
+local function attr(name: string, default: number): number
+	local v = player:GetAttribute(name)
+	return if type(v) == "number" then v else default
 end
 
-local function clockText(): string
-	local t = Lighting.ClockTime
-	return string.format("%02d:%02d", math.floor(t), math.floor((t % 1) * 60))
+local function setBar(r: { [string]: any }, frac: number, color: Color3)
+	r.fill.Size = UDim2.fromScale(math.clamp(frac, 0, 1), 1)
+	r.fill.BackgroundColor3 = color
 end
 
-local function gearText(): string
-	local function a(name: string)
-		return player:GetAttribute("Gear_" .. name)
+-- green at or above good, amber between, red below bad
+local function grade(v: number, good: number, bad: number): Color3
+	if v >= good then
+		return OK
+	elseif v >= bad then
+		return AMBER
 	end
-	local lines = {}
-	local function line(text: string, have: boolean)
-		table.insert(lines, if have then text else '<font transparency="0.6">' .. text .. "</font>")
+	return WARN
+end
+
+local function thousands(n: number): string
+	local s = tostring(math.floor(n))
+	local out = string.reverse((string.gsub(string.reverse(s), "(%d%d%d)", "%1,")))
+	if string.sub(out, 1, 1) == "," then
+		out = string.sub(out, 2)
 	end
-	line(string.format("Chalk  %d", a("Chalk") or 0), (a("Chalk") or 0) > 0)
-	line("Helmet", a("Helmet") == true)
-	line("Rope", a("Rope") == true)
-	line(string.format("Quickdraws  %d", a("Quickdraws") or 0), (a("Quickdraws") or 0) > 0)
-	line(string.format("Pitons  %d", a("Pitons") or 0), (a("Pitons") or 0) > 0)
-	line("Ice axes", a("IceAxes") == true)
-	line("Crampons", a("Crampons") == true)
-	line(string.format("Ice screws  %d", a("IceScrews") or 0), (a("IceScrews") or 0) > 0)
-	line("Down jacket", a("Jacket") == true)
-	line(string.format("First aid  %d", a("FirstAid") or 0), (a("FirstAid") or 0) > 0)
-	table.insert(lines, "")
-	if State.TiedIn then
-		local m = Config.MetersPerStud
-		table.insert(
-			lines,
-			string.format(
-				'<font color="#ffffff">Rope  %d / %d m</font>',
-				math.floor(State.RopeUsed * m),
-				math.floor(Config.Rope.Length * m)
-			)
-		)
-	elseif State.Mode == "Climbing" and State.Height > 8 then
-		table.insert(lines, '<font color="#ff9a80">Unroped</font>')
-	end
-	return table.concat(lines, "\n")
+	return out
 end
 
 local function update()
-	local h = State.Height
-	local meters = Config.BaseElevationMeters + h * Config.MetersPerStud
-	refs.alt.Text = string.format("%d m", math.floor(meters))
-	local hold = if State.Mode == "Climbing" and State.HoldName ~= "" then "  ·  " .. State.HoldName else ""
-	refs.section.Text = sectionAt(h) .. hold
-
+	local meters = State.Meters
+	refs.where.Text = string.upper(State.Place)
+	refs.altitude.Text = thousands(meters) .. " m"
+	local t = Lighting.ClockTime
 	local weather = ReplicatedStorage:GetAttribute("Weather") or "Clear"
-	local air = player:GetAttribute("AirTemp")
-	local body = player:GetAttribute("BodyTemp") or 37
-	refs.climate.Text = string.format(
-		"%s  ·  %s  ·  %s%s",
+	refs.sky.Text = string.format(
+		"%02d:%02d  ·  %s  ·  %d°C, wind %d km/h, feels %d°C",
+		math.floor(t),
+		math.floor((t % 1) * 60),
 		weather,
-		clockText(),
-		if air then string.format("%d°C", math.floor(air + 0.5)) else "--",
-		if body < 36.5 then string.format("  ·  body %.1f°C", body) else ""
+		attr("AirTemp", 0),
+		attr("WindKmh", 0),
+		attr("WindChill", 0)
 	)
 
-	local st = {}
-	if player:GetAttribute("Injury_Ankle") then
-		table.insert(st, "Sprained ankle")
-	end
-	if player:GetAttribute("Injury_Hand") then
-		table.insert(st, "Injured hand")
-	end
-	if body < Config.Climate.HypothermiaTemp then
-		table.insert(st, "Hypothermia")
-	elseif body < Config.Climate.NumbTemp then
-		table.insert(st, "Numb fingers")
-	end
-	if h > Config.Climate.DeathZoneHeight then
-		table.insert(st, "Thin air")
-	end
-	if player:GetAttribute("NearWarmth") then
-		table.insert(st, "Warming up")
-	end
-	refs.status.Text = table.concat(st, "  ·  ")
+	local sat = attr("SpO2", 90)
+	refs.spo2.value.Text = string.format("%d%%   %d bpm", math.floor(sat + 0.5), math.floor(attr("HeartRate", 70)))
+	refs.spo2.value.TextColor3 = grade(sat, 80, 65)
+	setBar(refs.spo2, (sat - 40) / 60, grade(sat, 80, 65))
 
-	local nearRack = false
-	local character0 = player.Character
-	local root0 = character0 and character0:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local world = workspace:FindFirstChild("ClimbWorld")
-	local rack = world and world:FindFirstChild("Markers") and (world :: any).Markers:FindFirstChild("GearRack")
-	if root0 and rack then
-		nearRack = (root0.Position - rack.Position).Magnitude < 26
-	end
-	refs.gear.Visible = gearShown or nearRack or os.clock() < gearFlashUntil
-	if refs.gear.Visible then
-		refs.gear.Text = gearText()
-	end
+	refs.breath.value.Text = if State.Breath < 20 then "gasping" elseif State.Breath < 50 then "hard" else "steady"
+	setBar(refs.breath, State.Breath / 100, Color3.fromRGB(150, 200, 255):Lerp(WARN, 1 - State.Breath / 100))
 
-	local working = State.Mode ~= "Ground" or State.Stamina < State.MaxStamina - 1 or State.Grip < 0.98
-	refs.stamina.Visible = working
-	refs.gripFill.Parent.Visible = working
-	refs.barLabel.Visible = working or State.TiedIn
-	local max = State.MaxStamina
-	refs.staminaFill.Size = UDim2.fromScale(math.clamp(State.Stamina / Config.Stamina.Max, 0, 1), 1)
-	refs.staminaCap.Size = UDim2.fromScale(1 - max / Config.Stamina.Max, 1)
-	if State.Slipping then
-		refs.staminaFill.BackgroundColor3 = if os.clock() % 0.3 < 0.15 then WARN else WHITE
-	elseif State.Resting then
-		refs.staminaFill.BackgroundColor3 = Color3.fromRGB(150, 220, 160)
+	local energy = attr("Energy", 2000)
+	refs.energy.value.Text = thousands(energy) .. " kcal"
+	setBar(refs.energy, energy / Config.Body.EnergyMax, grade(energy, 1200, 400))
+
+	local hyd = attr("Hydration", 0)
+	local bottle = attr("Water", 0)
+	refs.water.value.Text = string.format("%s  ·  %.1f L carried", if hyd > -1 then "fine" elseif hyd > -2.5 then "thirsty" else "dehydrated", bottle)
+	setBar(refs.water, 1 + hyd / 5, grade(hyd, -1, -2.5))
+
+	local core = attr("CoreTemp", 37)
+	refs.core.value.Text = string.format("%.1f °C%s", core, if player:GetAttribute("Sheltered") then "  (sheltered)" else "")
+	refs.core.value.TextColor3 = grade(core, 36, 35)
+
+	local frost = attr("Frostbite", 0)
+	refs.frost.frame.Visible = frost > 1
+	refs.frost.value.Text = if frost >= 50 then "frostbite" elseif frost >= 25 then "frostnip" else "cold fingers"
+	refs.frost.value.TextColor3 = grade(-frost, -25, -50)
+
+	local bottles = attr("Item_O2Bottle", 0)
+	local flow = attr("O2Flow", 0)
+	local litres = attr("O2Litres", 0)
+	if bottles <= 0 or not player:GetAttribute("Item_Mask") then
+		refs.o2.value.Text = if bottles > 0 then "no mask" else "none"
+		refs.o2.value.TextColor3 = DIM
 	else
-		refs.staminaFill.BackgroundColor3 = WHITE
+		local left = ""
+		if flow > 0 then
+			local mins = litres / flow
+			left = string.format("  ·  %d:%02d h", math.floor(mins / 60), math.floor(mins % 60))
+		end
+		refs.o2.value.Text = string.format("%g L/min  ·  %d × %d L%s", flow, bottles, math.floor(litres), left)
+		refs.o2.value.TextColor3 = if flow > 0 then OK else WHITE
 	end
-	refs.gripFill.Size = UDim2.fromScale(State.Grip, 1)
-	local rope = if State.TiedIn
-		then string.format(
-			"  ·  ROPE %d / %d m",
-			math.floor(State.RopeUsed * Config.MetersPerStud),
-			math.floor(Config.Rope.Length * Config.MetersPerStud)
-		)
-		else ""
-	refs.barLabel.Text = (if State.Slipping
-		then "YOUR GRIP IS FAILING"
-		elseif State.Resting then "SHAKING OUT"
-		else "STAMINA  ·  CHALK") .. rope
+
+	local kg = attr("PackKg", 10)
+	refs.pack.value.Text = string.format("%.1f / %d kg", kg, Config.Pack.MaxKg)
+	refs.pack.value.TextColor3 = grade(-kg, -18, -24)
+	refs.acclim.value.Text = thousands(math.floor(attr("Acclim", 5150) / 10) * 10) .. " m"
+
+	-- conditions, worst first
+	local s = {}
+	if attr("HACE", 0) > 0 then
+		table.insert(s, "HACE: swelling of the brain. Descend!")
+	end
+	if attr("HAPE", 0) > 0 then
+		table.insert(s, "HAPE: fluid in the lungs. Descend!")
+	end
+	local ams = attr("AMS", 0)
+	if ams >= 60 then
+		table.insert(s, "Severe mountain sickness")
+	elseif ams >= 35 then
+		table.insert(s, "Moderate mountain sickness")
+	elseif ams >= 15 then
+		table.insert(s, "Mild mountain sickness")
+	end
+	if core < 35 then
+		table.insert(s, "Hypothermia")
+	end
+	if energy <= 0 then
+		table.insert(s, "Out of energy")
+	end
+	if meters > Config.Body.DeathZone then
+		table.insert(s, "Death zone")
+	end
+	if attr("Deterioration", 0) > 40 then
+		table.insert(s, "Wasting away: go down to recover")
+	end
+	if player:GetAttribute("Injury_Ankle") then
+		table.insert(s, "Injured ankle")
+	end
+	refs.status.Text = table.concat(s, "\n")
+
 	refs.hint.Text = State.Hint
+	State.Hint = ""
 
-	local busyText = ({ Chalk = "Chalking up...", Place = "Placing protection...", Treat = "Treating injuries..." })[State.Busy or ""]
-	refs.busy.Text = busyText or ""
-
-	-- overlays
-	local coldAmount = math.clamp((Config.Climate.NumbTemp + 0.5 - body) / 3, 0, 1)
-	refs.cold.BackgroundTransparency = 1 - coldAmount * 0.35
-	local character = player.Character
-	local hum = character and character:FindFirstChildOfClass("Humanoid")
-	local hurt = if hum and hum.MaxHealth > 0 then 1 - hum.Health / hum.MaxHealth else 0
-	refs.pain.BackgroundTransparency = 1 - math.clamp(hurt - 0.4, 0, 1) * 0.5
+	local busyName = State.Busy or player:GetAttribute("Busy")
+	if busyName then
+		local untilT = if State.Busy then State.BusyUntil else attr("BusyUntil", 0)
+		local now = if State.Busy then os.clock() else workspace:GetServerTimeNow()
+		local total = if State.Busy then State.BusyTotal else attr("BusyTotal", 20)
+		refs.busy.Visible = true
+		refs.busyText.Text = busyName
+		refs.busyFill.Size = UDim2.fromScale(math.clamp(1 - (untilT - now) / total, 0, 1), 1)
+	else
+		refs.busy.Visible = false
+	end
 end
 
 function Hud.start()
 	build()
 	State.on("Message", Hud.message)
 	Remotes.event("Notify").OnClientEvent:Connect(Hud.message)
-	ContextActionService:BindAction("ClimbHelp", function(_, inputState)
-		if inputState == Enum.UserInputState.Begin then
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if not processed and input.KeyCode == Enum.KeyCode.H then
 			refs.help.Visible = not refs.help.Visible
 		end
-		return Enum.ContextActionResult.Pass
-	end, false, Enum.KeyCode.K)
-	ContextActionService:BindAction("ClimbGear", function(_, inputState)
-		if inputState == Enum.UserInputState.Begin then
-			gearShown = not gearShown
-		end
-		return Enum.ContextActionResult.Pass
-	end, false, Enum.KeyCode.I)
-	player.AttributeChanged:Connect(function(name)
-		if string.sub(name, 1, 5) == "Gear_" then
-			gearFlashUntil = os.clock() + 4
-		end
 	end)
-
-	-- dying: the world goes dark, then you wake at the last camp
-	local function onCharacter(char: Model)
-		local black = refs.black
-		TweenService:Create(black, TweenInfo.new(2.5), { BackgroundTransparency = 1 }):Play()
-		local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
-		if hum then
-			hum.Died:Connect(function()
-				TweenService:Create(black, TweenInfo.new(1.6), { BackgroundTransparency = 0 }):Play()
-			end)
-		end
-	end
-	player.CharacterAdded:Connect(onCharacter)
-	if player.Character then
-		task.spawn(onCharacter, player.Character)
-	end
 	RunService.RenderStepped:Connect(update)
+	-- the key list stays up for the first minute; H brings it back
+	task.delay(60, function()
+		refs.help.Visible = false
+	end)
 end
 
 return Hud

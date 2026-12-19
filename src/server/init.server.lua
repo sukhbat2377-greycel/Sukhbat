@@ -7,14 +7,15 @@ local Shared = ReplicatedStorage:WaitForChild("Climb")
 require(Shared.Remotes) -- creates the RemoteEvents before anyone asks for them
 
 local MountainBuilder = require(script.MountainBuilder)
-local PlayerService = require(script.PlayerService)
-local GearService = require(script.GearService)
+local BodyService = require(script.BodyService)
 local InjuryService = require(script.InjuryService)
+local ExpeditionService = require(script.ExpeditionService)
 local EnvironmentService = require(script.EnvironmentService)
+local PlayerService = require(script.PlayerService)
 
 if workspace.StreamingEnabled then
 	warn(
-		"[Climb] Workspace.StreamingEnabled is on. The game works, but far holds and anchors load late."
+		"[Climb] Workspace.StreamingEnabled is on. The game works, but far ropes and camps load late."
 			.. " For the best result turn it off: Workspace > StreamingEnabled."
 	)
 end
@@ -23,7 +24,8 @@ local t0 = os.clock()
 MountainBuilder.build()
 print(string.format("[Climb] Mountain built in %.2fs", os.clock() - t0))
 
-GearService.start()
-InjuryService.start()
 EnvironmentService.start()
+BodyService.start()
+InjuryService.start()
+ExpeditionService.start()
 PlayerService.start() -- last: spawns players onto the finished mountain

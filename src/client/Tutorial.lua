@@ -1,5 +1,5 @@
--- Guided tutorial with the old guide at base camp. Each step has an
--- objective and a check; progress is saved on the server.
+-- Guided first rotation with Dorj, the old sirdar at Base Camp. Each step
+-- has an objective and a check; progress is saved on the server.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -34,110 +34,96 @@ local function flag(name: string): boolean
 	return State.Flags[name] ~= nil and State.Flags[name] ~= false
 end
 
+local function count(key: string): number
+	local v = attr("Item_" .. key)
+	if type(v) == "boolean" then
+		return if v then 1 else 0
+	end
+	return if type(v) == "number" then v else 0
+end
+
 -- Each step: what Dorj says, the objective, where to go, and the check.
+-- The order follows a real first rotation: pack, walk in, learn the ropes
+-- in the icefall, carry a load to Camp 1, sleep there, and come back down.
 local STEPS = {
 	{
-		Say = "So. You want the north face. Come here, by the stove. Sit for a moment.",
-		Goal = "Walk to Dorj by the kitchen stove",
+		Say = "Welcome to Base Camp. 5,150 metres. Half the air of the sea, and you feel it already: look at your oxygen saturation, top left. Come, sit by the kitchen.",
+		Goal = "Walk to Dorj by the kitchen",
 		Marker = "Guide",
 		Done = function()
 			return near("Guide", 12)
 		end,
 	},
 	{
-		Say = "Chalk and a helmet first. Everything is laid out on the tarp. Take what you need, or hold T to pack it all.",
-		Goal = "Take the chalk bag and helmet from the tarp",
-		Marker = "GearRack",
+		Say = "Nobody carries everything at once. First trip: a tent, a sleeping bag, a stove, gas and some food for Camp 1. Open the depot under the blue tarp and pack. Watch the weight. Every kilo costs breath.",
+		Goal = "At the depot, pack a tent, sleeping bag, stove, gas and a meal",
+		Marker = "Depot",
 		Done = function()
-			return (attr("Gear_Chalk") or 0) > 0 and attr("Gear_Helmet") == true
+			return count("Tent") > 0 and count("SleepingBag") > 0 and count("Stove") > 0 and count("Fuel") > 0 and count("Meal") > 0
 		end,
 	},
 	{
-		Say = "Start small. The boulder past the camp. Stand under it and press E to take hold of the rock.",
-		Goal = "Grab the boulder (E)",
-		Marker = "Boulder",
+		Say = "The icefall. The glacier breaks up as it falls, and the seracs can go any time. Go early, while it's cold, and don't stop under them. On ice, hold Shift and take small steps.",
+		Goal = "Walk up the moraine to the foot of the icefall",
+		Marker = "Icefall",
 		Done = function()
-			return State.Mode == "Climbing" and near("Boulder", 22)
+			return near("Icefall", 40) or near("FirstRope", 20)
 		end,
 	},
 	{
-		Say = "W, A, S, D move one hand at a time. Look for the chalk: other climbers held those. Big edges you can hang on. Round ones take everything you have. Climb to the top and pull over the lip.",
-		Goal = "Reach the top of the boulder",
-		Marker = "Boulder",
+		Say = "From here you clip into the fixed rope. Always. Stand by the first anchor and press E. If you slip, the rope holds you. If you're not clipped, nothing does.",
+		Goal = "Clip into the fixed rope (E at the anchor)",
+		Marker = "FirstRope",
 		Done = function()
-			return flag("Mantled")
+			return flag("Clipped")
 		end,
 	},
 	{
-		Say = "The white bar is your forearms. On two good holds, hold R to shake out. C to chalk when the grey bar runs low. Try both on the wall.",
-		Goal = "Rest with R for a moment and chalk up with C while climbing",
-		Marker = "Boulder",
+		Say = "At each anchor, clip your second carabiner past it before you unclip the first. Press E at the anchor. It takes a few seconds, more with big gloves. Steep sections: W pushes the jumar up the rope.",
+		Goal = "Clip past an anchor (E)",
+		Marker = "FirstRope",
 		Done = function()
-			return flag("Rested") and flag("Chalked")
+			return flag("Changeover")
 		end,
 	},
 	{
-		Say = "Now let go. Press X above the pad. Learn how the ground feels. Up there, it is the last thing you feel.",
-		Goal = "Let go (X) and drop onto the crash pad",
-		Marker = "Boulder",
+		Say = "Ladders over the crevasses: crampon points on the rungs, hands on the ropes, don't look down. Follow the ropes up through the icefall to Camp 1. Drink on the way (V). Eat (B).",
+		Goal = "Climb through the icefall to Camp 1 (about 5,950 m)",
+		Marker = "Camp 1",
 		Done = function()
-			return flag("Fell")
+			return near("Camp 1", 60)
 		end,
 	},
 	{
-		Say = "Real walls need rope. Take the rope, the quickdraws and the pitons.",
-		Goal = "Take a rope, quickdraws and pitons",
-		Marker = "GearRack",
+		Say = "Find flat snow on the platform, away from the other tents, and pitch yours: press T and stand still. In wind it takes longer.",
+		Goal = "Pitch your tent at Camp 1 (T)",
+		Marker = "Camp 1",
 		Done = function()
-			return attr("Gear_Rope") == true and (attr("Gear_Quickdraws") or 0) > 0 and (attr("Gear_Pitons") or 0) > 0
+			return flag("Pitched")
 		end,
 	},
 	{
-		Say = "The tall wall. See the anchor with the orange sling at its foot? Press G there to tie in.",
-		Goal = "Tie in at the lead wall's belay (G)",
-		Marker = "LeadWall",
+		Say = "Inside. First the stove, then snow, then more snow. A litre takes a long time. Then cook, even if you aren't hungry. Up here nobody is.",
+		Goal = "In your tent (E): melt snow, then cook a meal",
+		Marker = "Camp 1",
 		Done = function()
-			return flag("TiedIn")
+			return flag("Melted") and flag("Cooked")
 		end,
 	},
 	{
-		Say = "Climb. Press G next to each bolt to clip it. Press F to hammer in a piton of your own. Your fall is only as short as your last clip.",
-		Goal = "Clip a bolt (G) and place a piton (F)",
-		Marker = "LeadWall",
+		Say = "Now sleep. The body adapts at night: each night at a new height, it makes more red blood cells and breathes deeper. Climb high, sleep low, and never more than 500 metres higher each night.",
+		Goal = "Sleep in your tent at Camp 1",
+		Marker = "Camp 1",
 		Done = function()
-			return flag("ClippedBolt") and flag("Placed")
+			return flag("SleptHigh")
 		end,
 	},
 	{
-		Say = "Now trust it. Climb above your last piece and let go. W climbs the rope, S lowers you, E grabs the wall again.",
-		Goal = "Fall onto the rope (X above a clip)",
-		Marker = "LeadWall",
+		Say = "Good. Your tent stays, with whatever you left in it. Now down to Base Camp: rest, eat, let the body catch up. Then up again, higher: Camp 2 at 6,500, the face to Camp 3, then Camp 4 at nearly 8,000. Above that, every hour kills you a little. Bottled oxygen helps (O). Go down at the first sign of a headache that won't stop, or stumbling. Nobody will carry you.",
+		Goal = "Go back down to Base Camp and rest",
+		Marker = "BaseTent",
 		Done = function()
-			return flag("Caught")
-		end,
-	},
-	{
-		Say = "Higher up, the rock turns to ice. Take the axes and crampons, then try the frozen waterfall. E and WASD swing the axes anywhere on the ice.",
-		Goal = "Take ice axes and crampons, and climb the ice wall",
-		Marker = "IceWall",
-		Done = function()
-			return flag("IceClimbed") and attr("Gear_Crampons") == true
-		end,
-	},
-	{
-		Say = "Last thing. The cold up there kills slowly. Take the down jacket and ice screws. Tents and fires warm you. H treats injuries. A first aid kit lets you do it anywhere.",
-		Goal = "Take the down jacket, ice screws and first aid kit",
-		Marker = "GearRack",
-		Done = function()
-			return attr("Gear_Jacket") == true and (attr("Gear_IceScrews") or 0) > 0 and (attr("Gear_FirstAid") or 0) > 0
-		end,
-	},
-	{
-		Say = "That is all I can teach. The route starts at the foot of the north face, between the two buttresses. Clip the first anchor and go. Nobody will come for you.",
-		Goal = "Walk to the start of the route",
-		Marker = "RouteStart",
-		Done = function()
-			return near("RouteStart", 14)
+			return near("BaseTent", 30)
 		end,
 	},
 }
@@ -165,9 +151,9 @@ local function build()
 
 	local panel = Instance.new("Frame")
 	panel.Name = "Panel"
-	panel.AnchorPoint = Vector2.new(0, 1)
-	panel.Position = UDim2.new(0, 24, 1, -110)
-	panel.Size = UDim2.new(0, 460, 0, 176)
+	panel.AnchorPoint = Vector2.new(1, 0)
+	panel.Position = UDim2.new(1, -16, 0, 52)
+	panel.Size = UDim2.new(0, 430, 0, 176)
 	panel.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
 	panel.BackgroundTransparency = 0.3
 	panel.BorderSizePixel = 0
@@ -284,6 +270,19 @@ function Tutorial.start()
 		return
 	end
 	build()
+	player:GetAttributeChangedSignal("Busy"):Connect(function()
+		if attr("Busy") == "Melting snow" then
+			State.flag("Melted")
+		end
+	end)
+	player:GetAttributeChangedSignal("MealsCooked"):Connect(function()
+		State.flag("Cooked")
+	end)
+	State.on("Flag", function(name)
+		if name == "Slept" and State.Meters > 5700 then
+			State.flag("SleptHigh")
+		end
+	end)
 	-- resume where the player left off (step N done = start at N+1)
 	current = math.clamp((attr("TutorialStep") or 0) + 1, 1, #STEPS)
 	show(current)
@@ -302,7 +301,7 @@ function Tutorial.start()
 			current += 1
 			if current > #STEPS then
 				tutorialStep:FireServer(99)
-				State.fire("Message", "Tutorial complete. The mountain is yours.", "big")
+				State.fire("Message", "First rotation done. The rest of the mountain is yours.", "big")
 				show(current)
 			else
 				show(current)

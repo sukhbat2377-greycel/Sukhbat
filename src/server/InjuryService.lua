@@ -1,39 +1,31 @@
--- Falls, rope catches, injuries and first aid.
+-- Falls and slides. Health is not regenerated on the mountain: injuries
+-- heal only with rest in a tent or at Base Camp.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Climb")
-local Config = require(Shared.Config)
 local Remotes = require(Shared.Remotes)
-local MountainBuilder = require(script.Parent.MountainBuilder)
 
 local InjuryService = {}
 
 local notify = Remotes.event("Notify")
 local lastReport: { [Player]: number } = {}
-local lastTreat: { [Player]: number } = {}
+
+local FALL_THOUGHTS = {
+	"For a moment, nothing held me.",
+	"The mountain did not notice.",
+	"Too far. The snow was always going to win.",
+}
 
 local function humanoidOf(player: Player): Humanoid?
 	local character = player.Character
 	return character and character:FindFirstChildOfClass("Humanoid")
 end
 
-local function hurt(player: Player, amount: number)
-	local humanoid = humanoidOf(player)
-	if humanoid and humanoid.Health > 0 then
-		humanoid:TakeDamage(amount)
-	end
-end
-
-local FALL_THOUGHTS = {
-	"Too far. The ground was always going to win.",
-	"For a moment, nothing held me.",
-	"The mountain did not notice.",
-}
-
-local function onFall(player: Player, distance: any, cushion: any, ropeImpact: any)
-	if type(distance) ~= "number" or distance ~= distance then
+-- drop: studs fallen through the air; speed: impact speed; rocky: hit rock
+local function onFall(player: Player, drop: any, speed: any, rocky: any)
+	if type(drop) ~= "number" or type(speed) ~= "number" or drop ~= drop or speed ~= speed then
 		return
 	end
 	local now = os.clock()
@@ -41,108 +33,55 @@ local function onFall(player: Player, distance: any, cushion: any, ropeImpact: a
 		return
 	end
 	lastReport[player] = now
-	distance = math.clamp(distance, 0, 3000)
-	cushion = if type(cushion) == "number" then math.clamp(cushion, Config.Fall.CrashPadFactor, 1) else 1
-	local f = Config.Fall
-	local factor = cushion
-	if player:GetAttribute("Gear_Helmet") then
-		factor *= f.HelmetFactor
-	end
-	local effective = distance * factor
-
-	-- caught by the rope
-	if type(ropeImpact) == "number" and ropeImpact > f.RopeImpactSafeSpeed then
-		local over = math.min(ropeImpact - f.RopeImpactSafeSpeed, 200)
-		hurt(player, over * 0.6)
-		if over > 30 and not player:GetAttribute("Injury_Hand") and math.random() < 0.5 then
-			player:SetAttribute("Injury_Hand", true)
-			notify:FireClient(player, "The rope catches hard and you slam into the wall. Your hand is hurt.", "warn")
-		else
-			notify:FireClient(player, "The rope bites. You swing into the wall.", "warn")
-		end
-		return
-	end
-
-	if effective < f.SafeDistance then
-		return
-	elseif effective < f.BruiseDistance then
-		hurt(player, 6 + (effective - f.SafeDistance) * 0.8)
-		notify:FireClient(player, "Hard landing. Nothing broken.", "info")
-	elseif effective < f.SprainDistance then
-		hurt(player, 22 + (effective - f.BruiseDistance) * 1.1)
-		player:SetAttribute("Injury_Ankle", true)
-		notify:FireClient(player, "Your ankle folds under you. Sprained. (H to treat)", "warn")
-	elseif effective < f.FatalDistance then
-		hurt(player, 45 + (effective - f.SprainDistance) * 1.3)
-		player:SetAttribute("Injury_Ankle", true)
-		if math.random() < 0.6 then
-			player:SetAttribute("Injury_Hand", true)
-		end
-		notify:FireClient(player, "A bad fall. Everything hurts. (H to treat)", "warn")
-	else
-		local humanoid = humanoidOf(player)
-		if humanoid then
-			humanoid.Health = 0
-		end
-		notify:FireClient(player, FALL_THOUGHTS[math.random(1, #FALL_THOUGHTS)], "thought")
-	end
-end
-
-local function nearFirstAid(player: Player): boolean
-	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local world = MountainBuilder.World
-	if not root or not world then
-		return false
-	end
-	for _, prop in (world:FindFirstChild("Props") :: Folder):GetChildren() do
-		if prop:IsA("BasePart") and prop:GetAttribute("FirstAid") and (prop.Position - root.Position).Magnitude < 14 then
-			return true
-		end
-	end
-	return false
-end
-
-local function onTreat(player: Player)
-	local now = os.clock()
-	if lastTreat[player] and now - lastTreat[player] < 3 then
-		return
-	end
-	lastTreat[player] = now
 	local humanoid = humanoidOf(player)
 	if not humanoid or humanoid.Health <= 0 then
 		return
 	end
-	local hurtNow = player:GetAttribute("Injury_Ankle")
-		or player:GetAttribute("Injury_Hand")
-		or humanoid.Health < humanoid.MaxHealth
-	if not hurtNow then
-		notify:FireClient(player, "Nothing to treat.", "info")
-		return
+	drop = math.clamp(drop, 0, 3000)
+	speed = math.clamp(speed, 0, 400)
+	-- energy of the impact, as a drop height
+	local severity = math.max(drop, speed * speed / (2 * workspace.Gravity))
+	if rocky ~= true then
+		severity *= 0.7 -- snow absorbs some of it
 	end
-	if nearFirstAid(player) then
-		-- full treatment at a station
-		humanoid.Health = humanoid.MaxHealth
-		player:SetAttribute("Injury_Ankle", false)
-		player:SetAttribute("Injury_Hand", false)
-		notify:FireClient(player, "Strapped, cleaned and rested. Good as you'll get up here.", "info")
-	elseif (player:GetAttribute("Gear_FirstAid") or 0) > 0 then
-		player:SetAttribute("Gear_FirstAid", player:GetAttribute("Gear_FirstAid") - 1)
-		humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + 35)
-		player:SetAttribute("Injury_Ankle", false)
-		player:SetAttribute("Injury_Hand", false)
-		notify:FireClient(player, "You tape the injury tight. It will hold for now.", "info")
+	if player:GetAttribute("Item_Helmet") then
+		severity *= 0.85
+	end
+	if severity < 12 then
+		return
+	elseif severity < 24 then
+		humanoid:TakeDamage(8 + (severity - 12))
+		notify:FireClient(player, "Hard landing. Nothing broken.", "info")
+	elseif severity < 42 then
+		humanoid:TakeDamage(25 + (severity - 24) * 1.3)
+		player:SetAttribute("Injury_Ankle", true)
+		notify:FireClient(player, "Your ankle folds under you. Every step down will hurt now.", "warn")
+	elseif severity < 65 then
+		humanoid:TakeDamage(50 + (severity - 42) * 1.5)
+		player:SetAttribute("Injury_Ankle", true)
+		notify:FireClient(player, "A bad fall. Something cracked.", "warn")
 	else
-		notify:FireClient(player, "No first aid kit. Reach a checkpoint station.", "warn")
+		player:SetAttribute("DeathCause", "fall")
+		humanoid.Health = 0
+		notify:FireClient(player, FALL_THOUGHTS[math.random(1, #FALL_THOUGHTS)], "thought")
+	end
+end
+
+-- Rest in a tent heals.
+function InjuryService.heal(player: Player, amount: number)
+	local humanoid = humanoidOf(player)
+	if humanoid and humanoid.Health > 0 then
+		humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + amount)
+		if amount >= 50 then
+			player:SetAttribute("Injury_Ankle", false)
+		end
 	end
 end
 
 function InjuryService.start()
 	Remotes.event("ReportFall").OnServerEvent:Connect(onFall)
-	Remotes.event("TreatInjury").OnServerEvent:Connect(onTreat)
 	Players.PlayerRemoving:Connect(function(player)
 		lastReport[player] = nil
-		lastTreat[player] = nil
 	end)
 end
 

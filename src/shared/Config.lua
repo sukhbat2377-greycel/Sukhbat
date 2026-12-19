@@ -1,127 +1,182 @@
 -- Climb: every tuning number lives here so the feel of the game can be
--- adjusted from one place. Distances are in studs (1 stud is about 0.28 m).
+-- adjusted from one place. Distances are in studs.
+--
+-- The game is a high-altitude expedition on a fictional 8,000 m peak,
+-- the Kharaan Spire. The numbers below come from mountain medicine and
+-- expedition practice; docs/RESEARCH.md lists the sources.
 
 local Config = {}
 
 -- World ---------------------------------------------------------------------
--- The mountain is generated at runtime under workspace.ClimbWorld.
--- Change WorldOrigin if it collides with something already in your place.
-Config.WorldOrigin = Vector3.new(0, 0, 400)
-Config.WorldSeed = 1979 -- same seed = same holds every server
-Config.MetersPerStud = 0.28
-Config.BaseElevationMeters = 4900 -- base camp elevation shown on the HUD (summit about 5210 m)
-Config.WallWidth = 46
+-- The mountain is generated under workspace.ClimbWorld; terrain is baked
+-- into the place once (see MountainBuilder.TerrainVersion).
+Config.WorldOrigin = Vector3.new(0, 0, 400) -- Base Camp
+Config.WorldSeed = 1979
 
--- Climbing --------------------------------------------------------------------
-Config.Climb = {
-	GrabRadius = 5.5, -- how far from your hands you can grab a hold from the ground
-	MaxHandSpan = 5.2, -- furthest a hand can reach from the other hand
-	MinHandSpan = 0.9,
-	DynoSpan = 8.5, -- reach with a committed jump move (Space)
-	ReachTime = 0.38, -- seconds for one hand move
-	DynoTime = 0.45,
-	BodyOffsetFromWall = 1.7,
-	BodyBelowHands = 2.3,
-	IceReach = 3.2, -- distance of each axe swing on ice
+-- Altitude scale. The mountain is compressed: one stud of height counts as
+-- 2.4 m, so the 3,400 m from Base Camp to the summit is ~1,415 studs.
+Config.BaseCampMeters = 5150
+Config.MetersPerStud = 2.4
+Config.SummitMeters = 8546
+
+-- Time. One real second is one minute of expedition time, both for the sky
+-- and for the body (food, water, oxygen, cold). A day lasts 24 real minutes.
+Config.GameMinutesPerSecond = 1
+
+-- Walking -------------------------------------------------------------------
+Config.Walk = {
+	BaseSpeed = 15, -- studs/s on flat ground, rested, at sea-level fitness
+	CarefulSpeed = 0.45, -- Shift: short careful steps (much less slipping)
+	MaxSlopeAngle = 46, -- steeper than this needs a rope or ice tools
+	JumpPower = 26,
+	-- surface speed multipliers [surface] = { without crampons, with crampons }
+	Surface = {
+		Snow = { 0.72, 0.8 }, -- boots sink in; breaking trail is slow
+		Ice = { 0.45, 0.85 },
+		Rock = { 1, 0.8 }, -- crampons scrape and skate on rock
+		Ground = { 0.95, 0.75 },
+		Ladder = { 0.55, 0.5 },
+		Wood = { 1, 0.8 },
+	},
+	-- angle (degrees) above which a surface starts to be slippery
+	SlipAngle = {
+		Snow = { 24, 40 },
+		Ice = { 7, 36 },
+		Rock = { 34, 28 },
+		Ground = { 30, 26 },
+		Ladder = { 0, 0 }, -- rungs: always some risk without a handline
+		Wood = { 30, 25 },
+	},
+	SlipRate = 0.035, -- base slip chance per second per 10 degrees over the limit
+	DownhillSlipFactor = 1.8, -- most accidents happen on the way down
+	LadderSlipChance = 0.018, -- per second walking a ladder unclipped
 }
 
--- Stamina (forearm endurance) -----------------------------------------------
-Config.Stamina = {
-	Max = 100,
-	BaseDrain = 1.6, -- per second, two hands on an average hold, vertical wall
-	OneHandMultiplier = 1.9, -- while one hand is moving
-	ReachCost = 1.2,
-	DynoCost = 18,
-	DynoFailChanceAtZero = 0.85, -- chance a dyno misses when stamina is empty
-	GroundRegen = 14, -- per second standing on solid ground
-	LedgeRegen = 18,
-	ShakeOutRegen = 2.4, -- resting on two good holds with R held
-	ShakeOutMinQuality = 0.72,
-	RopeHangRegen = 6,
-	SlipGraceTime = 1.4, -- seconds hanging on at zero stamina before you fall
-	AltitudeRegenPenaltyStart = 900, -- above this height regen slows (thin air)
+-- Sliding and self-arrest -----------------------------------------------------
+Config.Slide = {
+	Friction = { Snow = 0.32, Ice = 0.06, Rock = 0.55, Ground = 0.5, Ladder = 0.4, Wood = 0.4 },
+	ArrestFriction = { Snow = 1.6, Ice = 0.5, Rock = 0.7, Ground = 1.2, Ladder = 0.4, Wood = 0.4 },
+	ArrestDelay = 0.3, -- seconds to roll onto the axe
+	ArrestMaxSpeed = 48, -- faster than this and the axe is torn from your hands
+	HitSpeed = 38, -- hitting rock faster than this hurts
+	RopeCatchDistance = 3, -- clipped to a fixed line: slide this far, then the rope holds
 }
 
--- Grip (chalk / sweat) ----------------------------------------------------------
-Config.Grip = {
-	SweatPerSecond = 0.9, -- percent lost per second while climbing
-	SweatPerSecondHot = 1.6,
-	ChalkTime = 1.1, -- seconds to chalk up (one hand off the wall)
-	ChalkUsesPerBag = 30,
-	LowGripPenalty = 0.9, -- drain x(1 + penalty * (1 - grip))
-}
-
--- Falling and injury --------------------------------------------------------
-Config.Fall = {
-	SafeDistance = 11,
-	BruiseDistance = 22,
-	SprainDistance = 40,
-	FatalDistance = 70,
-	CrashPadFactor = 0.35, -- fall counted as this fraction on a crash pad
-	HelmetFactor = 0.8,
-	SnowFactor = 0.7,
-	RopeImpactSafeSpeed = 55, -- rope catches slower than this are harmless
-	SprainSpeedMultiplier = 0.55,
-	HandInjuryDrain = 1.45,
-}
-
--- Rope and protection -------------------------------------------------------
+-- Fixed ropes, jumar, rappel and leading -------------------------------------
 Config.Rope = {
-	Length = 230, -- ~65 m single rope; pitches between belays are shorter
-	Slack = 1.5,
-	PlaceTime = 1.6, -- seconds to hammer a piton / turn an ice screw
-	ClipRadius = 7,
-	AscendSpeed = 3.5, -- rope ascending (prusik) speed
-	AscendDrain = 3,
+	ClipRadius = 6,
+	Leash = 7, -- cowtail length: how far you can be from your carabiner
+	ChangeoverTime = 2.2, -- seconds to clip past an anchor
+	JumarSpeed = 3.4, -- studs/s up a fixed line at full capacity
+	RappelSpeed = 9,
+	OwnRopeLength = 210, -- ~60 m single rope (in real metres it is shorter than the compressed height)
+	PlaceTime = 3.2, -- seconds to place an ice screw, picket or piton
+	FaceSpeed = 2.2, -- front-pointing speed on steep ice
+	FaceSlipPerStud = { Ice = 0.004, Snow = 0.012, Rock = 0.009, Ground = 0.02 },
+	LeadFallStretch = 4,
 }
 
--- Cold and altitude ---------------------------------------------------------
+-- Physiology -----------------------------------------------------------------
+Config.Body = {
+	-- energy (kcal). Climbers burn 3,250-5,000 kcal/day at extreme altitude
+	-- and usually eat only 50-70% of that.
+	EnergyMax = 3000, -- glycogen plus what is ready in the gut
+	BMRPerMinute = 1.2, -- ~1,700 kcal/day at rest
+	WorkPerMinute = 9, -- extra at full exertion (~600 kcal/h climbing)
+	ShiverPerMinute = 3,
+	-- water (litres). Respiratory and urinary loss at altitude: 4-6 L/day.
+	WaterLossRest = 0.0018, -- L per minute
+	WaterLossWork = 0.0055, -- extra at full exertion
+	SipLitres = 0.25,
+	BottleCapacity = 2, -- two 1 L bottles kept inside the suit
+	-- breath (short-term oxygen debt) 0-100
+	BreathCostFlat = 6, -- per second walking on the flat at full speed
+	BreathCostClimb = 2.0, -- per stud of height gained
+	BreathRegen = 22, -- per second at rest, full capacity
+	BreathRegenMoving = 0.55, -- share of that regen while still moving
+	-- core temperature (°C)
+	CoreCoolRate = 0.0008, -- °C per minute per degree below comfort (~0.8 °C/h at 16 °C short)
+	CoreWarmRate = 0.05,
+	-- acclimatization (m)
+	AcclimStart = 5150, -- you trekked in over ten days
+	AcclimCap = 7300, -- nobody acclimatizes much above this
+	AcclimPerNight = 400, -- most a night can add
+	ClimbHighBonus = 700, -- climb high, sleep low: a day high counts up to 700 m above where you sleep
+	SafeSleepGain = 500, -- sleeping more than 500 m above your acclimatization brings on AMS
+	DeteriorationStart = 6500, -- above this the body wastes away whatever you do
+	DeathZone = 8000,
+	-- supplemental oxygen
+	O2BottleLitres = 1200, -- 4 L composite cylinder at 300 bar
+	O2Flows = { 0, 0.5, 1, 2, 3, 4 }, -- regulator settings (L/min)
+	O2MaskEfficiency = 0.6,
+	-- sleep
+	SleepHours = 8,
+	RestHours = 2,
+}
+
+-- Cold -----------------------------------------------------------------------
 Config.Climate = {
-	BaseTemperatureC = 8, -- at base camp in clear weather
-	LapsePerStud = 0.022, -- degrees lost per stud of height
-	WeatherOffset = { Clear = 0, Overcast = -3, Wind = -6, Snow = -8, Storm = -15 },
-	WindChill = { Clear = 0, Overcast = 1, Wind = 5, Snow = 4, Storm = 10 },
-	JacketInsulation = 18,
-	BaseInsulation = 6,
-	ComfortC = 0, -- below (air temp + insulation - wind chill) the body cools
-	CoolRate = 0.003, -- degrees body temp per second per degree below comfort
-	WarmRate = 0.25, -- body warming per second near a heat source
-	WarmthRadius = 18,
-	NumbTemp = 35.2, -- hands go numb: grip penalty
-	HypothermiaTemp = 33.5, -- health loss
-	HypothermiaDamage = 2, -- per second
-	DeathZoneHeight = 950, -- thin air: max stamina drops above this (Summit Ridge)
-	DeathZoneMaxStamina = 70,
+	BaseCampDayC = 2, -- clear midday at 5,150 m
+	BaseCampNightC = -14,
+	LapseRatePerKm = 6.5,
+	WeatherOffset = { Clear = 0, Overcast = -3, Wind = -6, Snow = -7, Storm = -12 },
+	WindKmh = { Clear = 12, Overcast = 18, Wind = 45, Snow = 30, Storm = 85 },
+	WindPerKm = 0.55, -- wind grows with height (x1.55 per km above Base Camp)
+	-- comfort limits (wind chill °C) for each clothing level, moving / resting
+	Comfort = { Base = { -20, -8 }, Suit = { -50, -34 } },
+	TentShelterC = 18, -- a tent out of the wind is this much warmer
+	SleepingBagC = 30,
+	StoveC = 10,
+	CwmSunC = 14, -- clear midday on a glacier basin: solar oven
 }
 
 -- Weather cycle ---------------------------------------------------------------
 Config.Weather = {
-	MinDuration = 150,
-	MaxDuration = 320,
-	-- weights for the next weather state
-	Weights = { Clear = 2, Overcast = 4, Wind = 3, Snow = 2, Storm = 1 },
-	StormDrainMultiplier = 1.3,
-	WindDrainMultiplier = 1.12,
-	StormGustChance = 0.06, -- per second while climbing in a storm, a gust forces a one-hand reaction
+	MinDuration = 180,
+	MaxDuration = 420,
+	Weights = { Clear = 5, Overcast = 3, Wind = 2, Snow = 2, Storm = 1 },
+	GustChance = 0.05, -- per second in Wind/Storm above 7,000 m: a gust pushes you
 }
 
--- Gear given out by the racks at base camp ---------------------------------
-Config.Gear = {
-	Quickdraws = 12,
-	Pitons = 10,
-	IceScrews = 6,
-	FirstAid = 2,
+-- Camps ----------------------------------------------------------------------
+Config.Camp = {
+	PitchTime = 18, -- seconds to pitch a tent (longer in wind)
+	SiteRadius = 70,
+	MaxSlopeToPitch = 16,
+	MeltSecondsPerLitre = 10, -- ~10 min per litre of snow on a canister stove at altitude
+	FuelPerLitre = 33, -- grams of gas per litre melted from snow
+	FuelCanister = 230,
+	MealWater = 0.4,
+}
+
+Config.Pack = {
+	MaxKg = 28,
+	BodyKg = 70, -- metabolic cost scales with body + load (Pandolf)
 }
 
 -- Sound (Creator Store audio, free to use) ------------------------------------
 Config.Audio = {
-	Wind = "rbxassetid://81404060588532", -- "Howling Wind", loops under everything
-	Storm = "rbxassetid://4175285709", -- "Blizzard", layered in bad weather
-	Breath = { "rbxassetid://9113586144", "rbxassetid://9113586280" }, -- Pro Sound Effects exhales
-	Heartbeat = "rbxassetid://176554627", -- slow heartbeat, loops when hurt or freezing
+	Wind = "rbxassetid://81404060588532",
+	Storm = "rbxassetid://4175285709",
+	Breath = { "rbxassetid://9113586144", "rbxassetid://9113586280" },
+	Heartbeat = "rbxassetid://176554627",
 }
 
--- Data ------------------------------------------------------------------------
-Config.DataStoreName = "ClimbProgress_v1" -- needs "Enable Studio Access to API Services" in Studio
+-- Short effects (Pro Sound Effects library on the Creator Store).
+Config.Sfx = {
+	IcePick = { Id = "rbxassetid://9114084060", Volume = 0.55, Length = 0.55, Pitch = 0.1 },
+	Clip = { Id = "rbxassetid://9116321868", Volume = 0.5, Length = 0.6 },
+	Hammer = { Id = "rbxassetid://9114084060", Volume = 0.65, Length = 1.8 },
+	Gear = { Id = "rbxassetid://9116175551", Volume = 0.4, Length = 1.2 },
+	Loose = { Id = "rbxassetid://9118691272", Volume = 0.45, Length = 2.5 },
+	LandSnow = { Id = "rbxassetid://9125965296", Volume = 0.7, Length = 1.5 },
+	LandHard = { Id = "rbxassetid://9113479898", Volume = 0.9, Length = 2 },
+	Rockfall = { Id = "rbxassetid://9118607563", Volume = 1, Length = 1.3, Pitch = 0.2 },
+	BoulderFall = { Id = "rbxassetid://9118585691", Volume = 1, Length = 1.7, Pitch = 0.15 },
+	StepSnow = { Id = "rbxassetid://9125965296", Volume = 0.16, Length = 0.35, Pitch = 0.18 },
+	StepHard = { Id = "rbxassetid://9113479898", Volume = 0.1, Length = 0.3, Pitch = 0.2 },
+}
+
+Config.DataStoreName = "ClimbExpedition_v2"
 
 return Config

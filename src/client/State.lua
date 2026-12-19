@@ -2,29 +2,33 @@
 -- instead of talking to each other directly.
 
 local State = {
-	-- "Ground" | "Climbing" | "Falling" | "Hanging" | "Mantling"
-	Mode = "Ground",
-	Stamina = 100,
-	MaxStamina = 100,
-	Grip = 1, -- 0..1, chalk freshness
-	Slipping = false,
-	Resting = false,
-	Busy = nil :: string?, -- "Chalk" | "Place" | "Treat"
+	-- "Walk" | "Slide" | "Fall" | "Jumar" | "Rappel" | "Face" | "Hang" | "Ladder" | "Busy"
+	Mode = "Walk",
+	Breath = 100, -- short-term oxygen debt: 0 = you must stop and pant
+	Exertion = 0, -- 0..1, reported to the server
+	Careful = false, -- Shift held: small careful steps
+
+	-- ground under your feet
+	Surface = "Snow",
+	Slope = 0,
+	OnLadder = false,
+
+	-- ropes
+	Clipped = nil :: Model?, -- the fixed line your carabiner is on
+	ClipSegment = 1, -- between anchor i and i + 1
+	Changeover = 0, -- seconds left clipping past an anchor
+	OwnPieces = 0,
+
+	Height = 0, -- studs above Base Camp
+	LocalZ = 0, -- how far along the route
+	Meters = 5150,
+	Place = "Base Camp",
+	Busy = nil :: string?,
 	BusyUntil = 0,
+	BusyTotal = 1,
 
-	-- rope
-	TiedIn = false,
-	RopeUsed = 0,
-	RopeLength = 0,
-
-	-- current surface info (for the HUD)
-	HoldName = "",
-	OnIce = false,
-	Height = 0,
-
-	-- tutorial flags set by the climbing code
+	-- tutorial flags set by the gameplay code
 	Flags = {} :: { [string]: boolean | number },
-
 	Hint = "",
 }
 
