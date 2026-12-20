@@ -20,6 +20,8 @@ local EVENTS = {
 	"SetLook", -- client -> server: { slot = item id } to wear (owned items only)
 	"PreviewLook", -- client -> server: try a look on for 30 s in the wardrobe
 	"StudioGrant", -- client -> server: Studio only, give a Robux item for testing
+	"JobAction", -- client -> server: "accept", job id | "drop"
+	"ShopBuy", -- client -> server: outfitter upgrade id
 }
 
 local FUNCTIONS = {

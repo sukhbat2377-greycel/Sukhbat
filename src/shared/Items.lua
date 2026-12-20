@@ -67,10 +67,29 @@ function module.has(player: Player, key: string): boolean
 	return module.count(player, key) > 0
 end
 
+-- Weight of one, after any lighter version bought at the outfitter
+-- (the server sets "Kg_<key>" from the climber's upgrades).
+function module.kgOf(player: Player, key: string): number
+	local v = player:GetAttribute("Kg_" .. key)
+	if type(v) == "number" then
+		return v
+	end
+	if key == "Boots" then
+		return module.BootsKg
+	end
+	local def = Items[key]
+	return if def then def.Kg else 0
+end
+
 function module.packKg(player: Player): number
-	local kg = module.BootsKg
-	for key, def in Items do
-		kg += def.Kg * module.count(player, key)
+	local kg = module.kgOf(player, "Boots")
+	for key in Items do
+		kg += module.kgOf(player, key) * module.count(player, key)
+	end
+	-- a load carried for the expedition
+	local load = player:GetAttribute("JobKg")
+	if type(load) == "number" then
+		kg += load
 	end
 	kg += (player:GetAttribute("Water") or 0) * module.WaterKgPerLitre
 	-- a partly used bottle weighs less (gas is ~1.7 kg of the 3.9 kg)

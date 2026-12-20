@@ -219,7 +219,7 @@ local function itemRow(key: string, rightSide: (Frame) -> ())
 	left.Parent = row
 	local ll = Instance.new("UIListLayout")
 	ll.Parent = left
-	text(left, string.format("%s  ·  %g kg", def.Name, def.Kg), 15, WHITE, true)
+	text(left, string.format("%s  ·  %g kg", def.Name, Items.kgOf(player, key)), 15, WHITE, true)
 	text(left, def.Text, 12, DIM)
 	local right = hlist(row, 30)
 	right.AnchorPoint = Vector2.new(1, 0.5)

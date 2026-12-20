@@ -12,6 +12,7 @@ local Items = require(Shared.Items)
 local BodyService = require(script.Parent.BodyService)
 local ExpeditionService = require(script.Parent.ExpeditionService)
 local CosmeticsService = require(script.Parent.CosmeticsService)
+local BaseCampService = require(script.Parent.BaseCampService)
 
 local PlayerService = {}
 
@@ -42,6 +43,8 @@ local SAVED = {
 	"Owned", -- JSON list of bought looks
 	"Look", -- JSON: what you wear
 	"LookSet", -- went through the character creator
+	"Credits", -- rupees earned working for the expedition
+	"Upgrades", -- JSON list of lighter gear bought at the outfitter
 }
 
 local function load(player: Player)
@@ -63,6 +66,7 @@ local function load(player: Player)
 	player:SetAttribute("BestMeters", Config.BaseCampMeters)
 	player:SetAttribute("TutorialStep", 0)
 	player:SetAttribute("TutorialDone", false)
+	player:SetAttribute("Credits", 0)
 	if type(data) == "table" then
 		for _, key in SAVED do
 			if data[key] ~= nil then
@@ -174,6 +178,7 @@ end
 
 function PlayerService.start()
 	CosmeticsService.save = save
+	BaseCampService.save = save
 	Remotes.event("TutorialStep").OnServerEvent:Connect(function(player, step)
 		if type(step) ~= "number" then
 			return

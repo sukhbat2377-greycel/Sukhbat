@@ -69,6 +69,7 @@ end
 local function refreshWeight(player: Player)
 	player:SetAttribute("PackKg", math.floor(Items.packKg(player) * 10) / 10)
 end
+ExpeditionService.refreshWeight = refreshWeight
 
 --------------------------------------------------------------------------------
 -- Base Camp

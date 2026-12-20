@@ -192,6 +192,9 @@ local function addHair(folder: Instance, head: BasePart, style: string, color: C
 	end
 end
 
+-- How the generated helmet mesh sits on the head (checked in Studio).
+local HELMET_FIT = { Width = 1.45, Rim = 0.16, Up = 0.5, Back = 0.06 }
+
 local function addHat(folder: Instance, head: BasePart, item: Cosmetics.Item, helmet: boolean)
 	local hy = head.Size.Y
 	if helmet then
@@ -200,7 +203,8 @@ local function addHat(folder: Instance, head: BasePart, item: Cosmetics.Item, he
 		if src then
 			local m = src:Clone()
 			local _, bb = m:GetBoundingBox()
-			m:ScaleTo(m:GetScale() * head.Size.X * 1.25 / math.max(bb.X, 0.01))
+			-- wide enough to sit over the hair (hair meshes are up to 1.32x the head)
+			m:ScaleTo(m:GetScale() * head.Size.X * HELMET_FIT.Width / math.max(bb.X, 0.01))
 			for _, d in m:GetDescendants() do
 				if d:IsA("BasePart") then
 					d.CanCollide = false
@@ -212,7 +216,8 @@ local function addHat(folder: Instance, head: BasePart, item: Cosmetics.Item, he
 			end
 			local cf, size = m:GetBoundingBox()
 			local rel = m:GetPivot():ToObjectSpace(cf)
-			m:PivotTo(head.CFrame * CFrame.new(0, hy * 0.5 + size.Y * 0.2, 0.02) * rel:Inverse())
+			-- the rim sits just above the brows, the shell over the crown
+			m:PivotTo(head.CFrame * CFrame.new(0, hy * HELMET_FIT.Rim + size.Y * HELMET_FIT.Up, HELMET_FIT.Back) * rel:Inverse())
 			m.Parent = folder
 			for _, d in m:GetDescendants() do
 				if d:IsA("BasePart") then

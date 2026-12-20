@@ -12,6 +12,7 @@ local InjuryService = require(script.InjuryService)
 local ExpeditionService = require(script.ExpeditionService)
 local EnvironmentService = require(script.EnvironmentService)
 local CosmeticsService = require(script.CosmeticsService)
+local BaseCampService = require(script.BaseCampService)
 local PlayerService = require(script.PlayerService)
 
 if workspace.StreamingEnabled then
@@ -30,4 +31,5 @@ BodyService.start()
 InjuryService.start()
 ExpeditionService.start()
 CosmeticsService.start()
+BaseCampService.start()
 PlayerService.start() -- last: spawns players onto the finished mountain

@@ -24,7 +24,12 @@ local WHITE = Color3.fromRGB(240, 240, 236)
 local DIM = Color3.fromRGB(165, 168, 172)
 local WARN = Color3.fromRGB(255, 120, 90)
 local AMBER = Color3.fromRGB(255, 196, 90)
-local OK = Color3.fromRGB(150, 220, 170)
+-- the vitals are printed on paper: darker inks
+local INK = Color3.fromRGB(24, 20, 26)
+local GREY = Color3.fromRGB(104, 100, 108)
+local V_OK = Color3.fromRGB(30, 130, 70)
+local V_AMBER = Color3.fromRGB(196, 116, 0)
+local V_BAD = Color3.fromRGB(200, 40, 40)
 
 local gui: ScreenGui
 local refs: { [string]: any } = {}
@@ -57,12 +62,14 @@ local function row(parent: Instance, order: number, name: string, withBar: boole
 	f.Size = UDim2.new(1, 0, 0, if withBar then 30 else 20)
 	f.LayoutOrder = order
 	f.Parent = parent
-	local n = label({ Size = UDim2.new(0.45, 0, 0, 18), Text = name, TextSize = 13, TextColor3 = DIM, Parent = f })
+	local n = label({ Size = UDim2.new(0.45, 0, 0, 18), Text = name, TextSize = 13, TextColor3 = GREY, TextStrokeTransparency = 1, Parent = f })
 	local v = label({
 		Size = UDim2.new(0.55, 0, 0, 18),
 		Position = UDim2.fromScale(0.45, 0),
 		TextSize = 14,
 		Font = FONT_BOLD,
+		TextColor3 = INK,
+		TextStrokeTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Text = "",
 		Parent = f,
@@ -72,8 +79,8 @@ local function row(parent: Instance, order: number, name: string, withBar: boole
 		local back = Instance.new("Frame")
 		back.Size = UDim2.new(1, 0, 0, 6)
 		back.Position = UDim2.fromOffset(0, 21)
-		back.BackgroundColor3 = Color3.fromRGB(16, 18, 22)
-		back.BackgroundTransparency = 0.3
+		back.BackgroundColor3 = Color3.fromRGB(222, 218, 210)
+		back.BackgroundTransparency = 0
 		back.BorderSizePixel = 0
 		back.Parent = f
 		corner(back, 3)
@@ -103,6 +110,7 @@ local function build()
 	place.BackgroundTransparency = 0.45
 	place.Position = UDim2.fromOffset(16, 52)
 	place.Size = UDim2.fromOffset(250, 74)
+	place.Visible = false -- the instrument panel (Instruments.lua) shows where you are
 	place.Parent = gui
 	corner(place, 8)
 	refs.where = label({ Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 18), TextSize = 13, TextColor3 = DIM, Text = "", Parent = place })
@@ -112,13 +120,17 @@ local function build()
 	-- the body
 	local panel = Instance.new("Frame")
 	panel.Name = "Vitals"
-	panel.BackgroundColor3 = Color3.fromRGB(10, 12, 16)
-	panel.BackgroundTransparency = 0.45
-	panel.Position = UDim2.fromOffset(16, 134)
+	panel.BackgroundColor3 = Color3.fromRGB(250, 248, 242)
+	panel.BackgroundTransparency = 0.04
+	panel.Rotation = -0.6
+	panel.Position = UDim2.fromOffset(16, 56)
 	panel.Size = UDim2.fromOffset(250, 0)
 	panel.AutomaticSize = Enum.AutomaticSize.Y
 	panel.Parent = gui
-	corner(panel, 8)
+	local ink = Instance.new("UIStroke")
+	ink.Thickness = 3
+	ink.Color = INK
+	ink.Parent = panel
 	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft = UDim.new(0, 12)
 	pad.PaddingRight = UDim.new(0, 12)
@@ -144,7 +156,8 @@ local function build()
 		TextWrapped = true,
 		TextSize = 13,
 		Font = FONT_BOLD,
-		TextColor3 = WARN,
+		TextColor3 = V_BAD,
+		TextStrokeTransparency = 1,
 		LayoutOrder = 10,
 		Text = "",
 		Parent = panel,
@@ -233,12 +246,12 @@ local function build()
 
 	-- controls
 	refs.help = label({
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -16, 1, -16),
-		Size = UDim2.fromOffset(330, 200),
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 16, 1, -16),
+		Size = UDim2.fromOffset(340, 200),
 		TextSize = 13,
 		TextColor3 = DIM,
-		TextXAlignment = Enum.TextXAlignment.Right,
+		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Bottom,
 		TextWrapped = true,
 		Text = table.concat({
@@ -249,6 +262,7 @@ local function build()
 			"F (hold) while sliding  self-arrest",
 			"B  eat a bar     V  drink     O  oxygen flow",
 			"T  pitch tent     I  pack and medicine",
+			"C  wardrobe (Base Camp)     N  ink mode",
 			"H  hide this",
 		}, "\n"),
 		Parent = gui,
@@ -359,11 +373,11 @@ end
 -- green at or above good, amber between, red below bad
 local function grade(v: number, good: number, bad: number): Color3
 	if v >= good then
-		return OK
+		return V_OK
 	elseif v >= bad then
-		return AMBER
+		return V_AMBER
 	end
-	return WARN
+	return V_BAD
 end
 
 local function thousands(n: number): string
@@ -397,7 +411,7 @@ local function update()
 	setBar(refs.spo2, (sat - 40) / 60, grade(sat, 80, 65))
 
 	refs.breath.value.Text = if State.Breath < 20 then "gasping" elseif State.Breath < 50 then "hard" else "steady"
-	setBar(refs.breath, State.Breath / 100, Color3.fromRGB(150, 200, 255):Lerp(WARN, 1 - State.Breath / 100))
+	setBar(refs.breath, State.Breath / 100, Color3.fromRGB(50, 110, 200):Lerp(V_BAD, 1 - State.Breath / 100))
 
 	local energy = attr("Energy", 2000)
 	refs.energy.value.Text = thousands(energy) .. " kcal"
@@ -422,7 +436,7 @@ local function update()
 	local litres = attr("O2Litres", 0)
 	if bottles <= 0 or not player:GetAttribute("Item_Mask") then
 		refs.o2.value.Text = if bottles > 0 then "no mask" else "none"
-		refs.o2.value.TextColor3 = DIM
+		refs.o2.value.TextColor3 = GREY
 	else
 		local left = ""
 		if flow > 0 then
@@ -430,7 +444,7 @@ local function update()
 			left = string.format("  ·  %d:%02d h", math.floor(mins / 60), math.floor(mins % 60))
 		end
 		refs.o2.value.Text = string.format("%g L/min  ·  %d × %d L%s", flow, bottles, math.floor(litres), left)
-		refs.o2.value.TextColor3 = if flow > 0 then OK else WHITE
+		refs.o2.value.TextColor3 = if flow > 0 then V_OK else INK
 	end
 
 	local kg = attr("PackKg", 10)

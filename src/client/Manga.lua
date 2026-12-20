@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Climb")
 local Remotes = require(Shared.Remotes)
@@ -339,6 +340,24 @@ function Manga.start()
 		g.Contrast = 0.1
 		g.Parent = Lighting
 	end
+
+	-- ink mode (N): the world in black and white, like the printed page
+	local ink = Instance.new("ColorCorrectionEffect")
+	ink.Name = "InkMode"
+	ink.Enabled = false
+	ink.Saturation = -1
+	ink.Contrast = 0.32
+	ink.Brightness = 0.02
+	ink.Parent = Lighting
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if not processed and input.KeyCode == Enum.KeyCode.N then
+			ink.Enabled = not ink.Enabled
+			for _, h in outlines do
+				h.OutlineTransparency = if ink.Enabled then 0 else 0.05
+			end
+			State.fire("Message", if ink.Enabled then "Ink mode on (N)" else "Ink mode off", "info")
+		end
+	end)
 
 	-- big moments from the server and the game
 	State.on("Panel", function(title: string, sub: string?)

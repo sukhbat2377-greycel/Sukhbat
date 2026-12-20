@@ -977,78 +977,515 @@ local function registerCamp(name: string, lz: number, radius: number, base: bool
 	return center
 end
 
+--------------------------------------------------------------------------------
+-- Base Camp set dressing: big expedition tents, painted signs, boards,
+-- the helipad, the comms corner and the clutter of a real camp.
+--------------------------------------------------------------------------------
+
+local deco = Random.new(Config.WorldSeed + 99)
+
+local function line(a: Vector3, b: Vector3, thick: number, color: Color3, parent: Instance?): BasePart
+	local mid = (a + b) / 2
+	return detail({
+		Name = "Line",
+		Size = Vector3.new(thick, thick, (b - a).Magnitude),
+		CFrame = CFrame.lookAt(mid, b),
+		Material = MAT.SmoothPlastic,
+		Color = color,
+		Parent = parent,
+	})
+end
+
+local function shade(c: Color3, k: number): Color3
+	return Color3.new(c.R * k, c.G * k, c.B * k)
+end
+
+-- A hand-painted plywood sign, the kind every camp has.
+local function paintedSign(cf: CFrame, size: Vector2, text: string, parent: Instance?, ink: Color3?): BasePart
+	local board = detail({
+		Name = "PaintedSign",
+		Size = Vector3.new(size.X, size.Y, 0.15),
+		CFrame = cf,
+		Material = MAT.Wood,
+		Color = Color3.fromRGB(196, 164, 116),
+		Parent = parent,
+	})
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Paint"
+	gui.Face = Enum.NormalId.Front
+	gui.PixelsPerStud = 60
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.LightInfluence = 1
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.new(0.9, 0, 0.84, 0)
+	label.Position = UDim2.fromScale(0.05, 0.08)
+	label.Font = Enum.Font.PermanentMarker
+	label.TextScaled = true
+	label.TextWrapped = true
+	label.TextColor3 = ink or Color3.fromRGB(250, 248, 240)
+	label.Text = text
+	label.Rotation = deco:NextNumber(-3, 3)
+	label.Parent = gui
+	local st = Instance.new("UIStroke")
+	st.Thickness = 2
+	st.Color = Color3.fromRGB(30, 24, 20)
+	st.Transparency = 0.3
+	st.Parent = label
+	gui.Parent = board
+	return board
+end
+
+-- A board on two legs with a title and eight lines, filled in by
+-- BaseCampService (climbers, summits, the forecast).
+local function infoBoard(at: Vector3, facing: Vector3, title: string, frame: Color3, face: Color3, textColor: Color3): BasePart
+	local cf = CFrame.lookAt(at + Vector3.new(0, 4.6, 0), Vector3.new(facing.X, at.Y + 4.6, facing.Z)) * CFrame.Angles(math.rad(-8), 0, 0)
+	local board = detail({ Name = "InfoBoard", Size = Vector3.new(7, 5, 0.25), CFrame = cf, Material = MAT.SmoothPlastic, Color = face })
+	detail({ Name = "BoardFrame", Size = Vector3.new(7.4, 5.4, 0.2), CFrame = cf * CFrame.new(0, 0, 0.1), Material = MAT.Metal, Color = frame })
+	for _, s in { -1, 1 } do
+		detail({ Name = "Leg", Size = Vector3.new(0.25, 7.4, 0.25), CFrame = cf * CFrame.new(s * 3.2, -1.4, 0.4) * CFrame.Angles(math.rad(8), 0, 0), Material = MAT.Metal, Color = shade(frame, 0.7) })
+	end
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Board"
+	gui.Face = Enum.NormalId.Front
+	gui.PixelsPerStud = 60
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.LightInfluence = 0.6
+	local head = Instance.new("TextLabel")
+	head.Name = "Title"
+	head.BackgroundColor3 = frame
+	head.BorderSizePixel = 0
+	head.Size = UDim2.new(1, 0, 0.16, 0)
+	head.Font = Enum.Font.Bangers
+	head.TextScaled = true
+	head.TextColor3 = Color3.fromRGB(250, 248, 240)
+	head.Text = title
+	head.Parent = gui
+	local list = Instance.new("Frame")
+	list.Name = "Lines"
+	list.BackgroundTransparency = 1
+	list.Position = UDim2.fromScale(0.05, 0.19)
+	list.Size = UDim2.fromScale(0.9, 0.78)
+	list.Parent = gui
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = list
+	for i = 1, 8 do
+		local l = Instance.new("TextLabel")
+		l.Name = "L" .. i
+		l.LayoutOrder = i
+		l.BackgroundTransparency = 1
+		l.Size = UDim2.fromScale(1, 0.125)
+		l.Font = Enum.Font.PermanentMarker
+		l.TextScaled = true
+		l.TextXAlignment = Enum.TextXAlignment.Left
+		l.TextColor3 = textColor
+		l.Text = ""
+		l.Parent = list
+	end
+	gui.Parent = board
+	return board
+end
+
+export type FrameTent = { Model: Model, Door: BasePart, CFrame: CFrame }
+
+-- A big walk-in expedition tent: walls, a pitched roof, a door with the flap
+-- rolled up, guy lines, stones on the skirt and a painted sign.
+-- `front` is a point the door looks toward.
+local function frameTent(center: Vector3, front: Vector3, w: number, d: number, wallH: number, ridgeH: number, color: Color3, sign: string?): FrameTent
+	local model = Instance.new("Model")
+	model.Name = "BigTent"
+	model.Parent = folders.Props
+	local cf = CFrame.lookAt(center, Vector3.new(front.X, center.Y, front.Z))
+	local fabric = color
+	local dark = shade(color, 0.62)
+	local function wall(size: Vector3, rel: CFrame, c: Color3?)
+		local p = part({ Name = "Canvas", Size = size, CFrame = cf * rel, Material = MAT.Fabric, Color = c or fabric })
+		p.Parent = model
+		return p
+	end
+	local sink = 2
+	local h = wallH + sink
+	local y = wallH / 2 - sink / 2
+	-- side and back walls
+	for _, s in { -1, 1 } do
+		wall(Vector3.new(0.2, h, d), CFrame.new(s * w / 2, y, 0))
+		wall(Vector3.new(0.26, 1.4 + sink, d + 0.1), CFrame.new(s * (w / 2 + 0.03), -sink / 2 + 0.2, 0), dark)
+	end
+	wall(Vector3.new(w, h, 0.2), CFrame.new(0, y, d / 2))
+	-- front wall with a door
+	local dw, dh = math.min(5, w * 0.36), math.min(6.4, wallH - 0.6)
+	local side = (w - dw) / 2
+	for _, s in { -1, 1 } do
+		wall(Vector3.new(side, h, 0.2), CFrame.new(s * (dw / 2 + side / 2), y, -d / 2))
+		wall(Vector3.new(side, 1.4 + sink, 0.26), CFrame.new(s * (dw / 2 + side / 2), -sink / 2 + 0.2, -d / 2 - 0.03), dark)
+	end
+	wall(Vector3.new(dw, wallH - dh, 0.2), CFrame.new(0, (wallH + dh) / 2, -d / 2))
+	local flap = part({ Name = "DoorFlap", Shape = Enum.PartType.Cylinder, Size = Vector3.new(dw + 0.4, 0.7, 0.7), CFrame = cf * CFrame.new(0, dh + 0.1, -d / 2 - 0.4), Material = MAT.Fabric, Color = Color3.fromRGB(40, 70, 150), CanCollide = false })
+	flap.Parent = model
+	-- roof
+	local rise = ridgeH - wallH
+	local half = w / 2
+	local slope = math.sqrt(half * half + rise * rise)
+	local ang = math.atan2(rise, half)
+	for _, s in { -1, 1 } do
+		local r = part({
+			Name = "Roof",
+			Size = Vector3.new(slope + 0.9, 0.25, d + 1.2),
+			CFrame = cf * CFrame.new(s * half / 2, wallH + rise / 2, 0) * CFrame.Angles(0, 0, -s * ang) * CFrame.new(s * 0.35, 0.12, 0),
+			Material = MAT.Fabric,
+			Color = shade(fabric, 0.92),
+		})
+		r.Parent = model
+		-- gable triangles, front and back
+		for _, z in { -d / 2, d / 2 } do
+			local g = Instance.new("WedgePart")
+			g.Name = "Gable"
+			g.Anchored = true
+			g.Size = Vector3.new(0.2, rise, half)
+			g.CFrame = cf * CFrame.new(s * half / 2, wallH + rise / 2, z) * CFrame.Angles(0, -s * math.pi / 2, 0)
+			g.Material = MAT.Fabric
+			g.Color = fabric
+			g.Parent = model
+		end
+	end
+	local ridge = part({ Name = "Ridge", Shape = Enum.PartType.Cylinder, Size = Vector3.new(d + 1.6, 0.35, 0.35), CFrame = cf * CFrame.new(0, ridgeH + 0.2, 0) * CFrame.Angles(0, math.pi / 2, 0), Material = MAT.Metal, Color = Color3.fromRGB(70, 70, 74), CanCollide = false })
+	ridge.Parent = model
+	-- a little cone on the ridge, front and back
+	detail({ Name = "Finial", Shape = Enum.PartType.Ball, Size = Vector3.one * 0.7, CFrame = cf * CFrame.new(0, ridgeH + 0.45, -d / 2 - 0.5), Material = MAT.Fabric, Color = dark, Parent = model })
+	-- guy lines and stakes
+	for _, s in { -1, 1 } do
+		for k = -1, 1 do
+			local top = (cf * CFrame.new(s * (half - 0.2), wallH + 0.2, k * d * 0.4)).Position
+			local foot = (cf * CFrame.new(s * (half + 3.2), 0, k * d * 0.4)).Position
+			foot = Vector3.new(foot.X, MountainBuilder.ground(foot.X - O.X, foot.Z - O.Z).Y, foot.Z)
+			line(top, foot + Vector3.new(0, 0.3, 0), 0.06, Color3.fromRGB(230, 220, 190), model)
+			detail({ Name = "Rock", Size = Vector3.new(1, 0.7, 0.9) * deco:NextNumber(0.8, 1.3), CFrame = CFrame.new(foot + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, deco:NextNumber(0, 6), 0.2), Material = MAT.Rock, Color = Color3.fromRGB(96, 92, 88), Parent = model })
+		end
+	end
+	-- stones along the skirt
+	for i = 1, math.floor((w + d) / 3) do
+		local t = deco:NextNumber(-0.5, 0.5)
+		local rel = if i % 2 == 0 then CFrame.new(if i % 4 == 0 then -half - 0.5 else half + 0.5, 0.2, t * d) else CFrame.new(t * w, 0.2, d / 2 + 0.5)
+		detail({ Name = "SkirtStone", Size = Vector3.new(1.1, 0.6, 0.8) * deco:NextNumber(0.7, 1.2), CFrame = cf * rel * CFrame.Angles(0, deco:NextNumber(0, 6), 0), Material = MAT.Rock, Color = Color3.fromRGB(110, 106, 100), Parent = model })
+	end
+	-- floor rug
+	detail({ Name = "Floor", Size = Vector3.new(w - 0.6, 0.12, d - 0.6), CFrame = cf * CFrame.new(0, 0.12, 0), Material = MAT.Fabric, Color = Color3.fromRGB(120, 54, 44), Parent = model })
+	-- a light inside, warm, for nights
+	local lamp = detail({ Name = "Lantern", Shape = Enum.PartType.Ball, Size = Vector3.one * 0.6, CFrame = cf * CFrame.new(0, wallH - 0.4, 0), Material = MAT.Neon, Color = Color3.fromRGB(255, 214, 150), Parent = model })
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 190, 120)
+	light.Range = math.max(w, d)
+	light.Brightness = 1.2
+	light.Parent = lamp
+	if sign then
+		paintedSign(cf * CFrame.new(-(dw / 2 + side / 2), wallH * 0.62, -d / 2 - 0.14) * CFrame.Angles(0, 0, math.rad(deco:NextNumber(-3, 3))), Vector2.new(math.min(side - 0.6, 6), 2.6), sign, model)
+	end
+	local door = part({ Name = "Door", Size = Vector3.new(dw, dh, 1), CFrame = cf * CFrame.new(0, dh / 2, -d / 2 - 0.6), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false })
+	door.Parent = model
+	return { Model = model, Door = door, CFrame = cf }
+end
+
+local function folding(at: CFrame, w: number, d: number, parent: Instance): CFrame
+	detail({ Name = "TableTop", Size = Vector3.new(w, 0.15, d), CFrame = at * CFrame.new(0, 2.6, 0), Material = MAT.SmoothPlastic, Color = Color3.fromRGB(214, 214, 210), Parent = parent })
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			detail({ Name = "TableLeg", Size = Vector3.new(0.12, 2.6, 0.12), CFrame = at * CFrame.new(sx * (w / 2 - 0.3), 1.3, sz * (d / 2 - 0.2)), Material = MAT.Metal, Color = Color3.fromRGB(150, 150, 154), Parent = parent })
+		end
+	end
+	return at * CFrame.new(0, 2.68, 0)
+end
+
+local function cylinderBottle(at: CFrame, color: Color3, parent: Instance)
+	detail({ Name = "O2Bottle", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2, 0.55, 0.55), CFrame = at, Material = MAT.SmoothPlastic, Color = color, Parent = parent })
+	detail({ Name = "Valve", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 0.32, 0.32), CFrame = at * CFrame.new(1.1, 0, 0), Material = MAT.Metal, Color = Color3.fromRGB(60, 60, 64), Parent = parent })
+	detail({ Name = "Band", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.12, 0.57, 0.57), CFrame = at * CFrame.new(-0.6, 0, 0), Material = MAT.SmoothPlastic, Color = Color3.fromRGB(30, 30, 34), Parent = parent })
+end
+
+local function barrel(at: Vector3, color: Color3)
+	detail({ Name = "Barrel", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.8, 2, 2), CFrame = CFrame.new(at + Vector3.new(0, 1.4, 0)) * CFrame.Angles(0, 0, math.pi / 2), Material = MAT.Plastic, Color = color })
+	detail({ Name = "BarrelLid", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 2.08, 2.08), CFrame = CFrame.new(at + Vector3.new(0, 2.8, 0)) * CFrame.Angles(0, 0, math.pi / 2), Material = MAT.Plastic, Color = shade(color, 0.7) })
+end
+
+local function rubbishBag(at: Vector3)
+	detail({ Name = "Rubbish", Shape = Enum.PartType.Ball, Size = Vector3.new(2, 1.7, 1.9) * deco:NextNumber(0.8, 1.15), CFrame = CFrame.new(at + Vector3.new(0, 0.7, 0)), Material = MAT.SmoothPlastic, Color = Color3.fromRGB(26, 26, 30) })
+	detail({ Name = "RubbishTie", Size = Vector3.new(0.4, 0.5, 0.4), CFrame = CFrame.new(at + Vector3.new(0, 1.7, 0)) * CFrame.Angles(0, 0, 0.3), Material = MAT.SmoothPlastic, Color = Color3.fromRGB(26, 26, 30) })
+end
+
+local function crate(cf: CFrame, s: number)
+	detail({ Name = "Crate", Size = Vector3.new(2.2, 1.6, 1.6) * s, CFrame = cf, Material = MAT.WoodPlanks, Color = Color3.fromRGB(150, 116, 74) })
+end
+
+-- A porter's conical basket with its load, resting on a stone.
+local function doko(at: Vector3)
+	local cf = CFrame.new(at + Vector3.new(0, 1.1, 0)) * CFrame.Angles(math.rad(deco:NextNumber(-10, 10)), deco:NextNumber(0, 6), 0)
+	detail({ Name = "Doko", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.2, 1.6, 1.6), CFrame = cf * CFrame.Angles(0, 0, math.pi / 2), Material = MAT.Fabric, Color = Color3.fromRGB(150, 118, 70) })
+	detail({ Name = "DokoLoad", Size = Vector3.new(1.4, 1, 1.4), CFrame = cf * CFrame.new(0, 1.4, 0), Material = MAT.Fabric, Color = Color3.fromRGB(60, 90, 140) })
+end
+
+local function waterTank(at: CFrame)
+	detail({ Name = "Tank", Size = Vector3.new(4, 4, 4), CFrame = at * CFrame.new(0, 2.4, 0), Material = MAT.SmoothPlastic, Color = Color3.fromRGB(226, 228, 230), Transparency = 0.15 })
+	local m = Color3.fromRGB(90, 92, 96)
+	for _, x in { -2.05, 2.05 } do
+		for _, z in { -2.05, 2.05 } do
+			detail({ Name = "Cage", Size = Vector3.new(0.12, 4.6, 0.12), CFrame = at * CFrame.new(x, 2.3, z), Material = MAT.Metal, Color = m })
+		end
+		for k = 0, 3 do
+			detail({ Name = "Cage", Size = Vector3.new(0.1, 0.1, 4.2), CFrame = at * CFrame.new(x, 0.9 + k * 1.2, 0), Material = MAT.Metal, Color = m })
+			detail({ Name = "Cage", Size = Vector3.new(4.2, 0.1, 0.1), CFrame = at * CFrame.new(0, 0.9 + k * 1.2, x), Material = MAT.Metal, Color = m })
+		end
+	end
+	detail({ Name = "Pallet", Size = Vector3.new(4.4, 0.5, 4.4), CFrame = at * CFrame.new(0, 0.25, 0), Material = MAT.WoodPlanks, Color = Color3.fromRGB(150, 120, 80) })
+end
+
+local function solarPanel(at: CFrame)
+	detail({ Name = "Solar", Size = Vector3.new(3.4, 0.12, 2), CFrame = at * CFrame.new(0, 1.4, 0) * CFrame.Angles(math.rad(-35), 0, 0), Material = MAT.Glass, Color = Color3.fromRGB(30, 46, 90), Reflectance = 0.15 })
+	detail({ Name = "SolarFrame", Size = Vector3.new(0.12, 1.4, 0.12), CFrame = at * CFrame.new(-1.5, 0.7, 0.5), Material = MAT.Metal, Color = Color3.fromRGB(140, 140, 144) })
+	detail({ Name = "SolarFrame", Size = Vector3.new(0.12, 1.4, 0.12), CFrame = at * CFrame.new(1.5, 0.7, 0.5), Material = MAT.Metal, Color = Color3.fromRGB(140, 140, 144) })
+end
+
+local function satelliteDish(at: CFrame)
+	detail({ Name = "DishPost", Size = Vector3.new(0.3, 3, 0.3), CFrame = at * CFrame.new(0, 1.5, 0), Material = MAT.Metal, Color = Color3.fromRGB(120, 120, 124) })
+	local dishCf = at * CFrame.new(0, 3.4, 0) * CFrame.Angles(math.rad(-40), 0, 0)
+	detail({ Name = "Dish", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 3.2, 3.2), CFrame = dishCf * CFrame.Angles(0, math.pi / 2, 0), Material = MAT.SmoothPlastic, Color = Color3.fromRGB(230, 230, 226) })
+	detail({ Name = "DishArm", Size = Vector3.new(0.1, 0.1, 1.6), CFrame = dishCf * CFrame.new(0, 0, -0.9), Material = MAT.Metal, Color = Color3.fromRGB(60, 60, 64) })
+end
+
+local function windsock(at: Vector3)
+	detail({ Name = "SockPole", Size = Vector3.new(0.25, 9, 0.25), CFrame = CFrame.new(at + Vector3.new(0, 4.5, 0)), Material = MAT.Metal, Color = Color3.fromRGB(200, 200, 200) })
+	for k = 0, 3 do
+		detail({
+			Name = "Sock",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.9, 1.1 - k * 0.18, 1.1 - k * 0.18),
+			CFrame = CFrame.new(at + Vector3.new(0.6 + k * 0.85, 8.6 - k * 0.12, 0)),
+			Material = MAT.Fabric,
+			Color = if k % 2 == 0 then Color3.fromRGB(240, 110, 30) else Color3.fromRGB(245, 245, 240),
+		})
+	end
+end
+
+local function helipad(at: Vector3)
+	detail({ Name = "Helipad", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 24, 24), CFrame = CFrame.new(at + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, 0, math.pi / 2), Material = MAT.Slate, Color = Color3.fromRGB(120, 116, 110) })
+	for i = 1, 22 do
+		local a = i / 22 * math.pi * 2
+		detail({ Name = "PadStone", Size = Vector3.new(1.2, 0.6, 0.9), CFrame = CFrame.new(at + Vector3.new(math.cos(a) * 12.4, 0.35, math.sin(a) * 12.4)) * CFrame.Angles(0, -a, 0), Material = MAT.SmoothPlastic, Color = Color3.fromRGB(236, 236, 232) })
+	end
+	local white = Color3.fromRGB(245, 245, 240)
+	detail({ Name = "H", Size = Vector3.new(1.4, 0.3, 9), CFrame = CFrame.new(at + Vector3.new(-3, 0.3, 0)), Material = MAT.SmoothPlastic, Color = white })
+	detail({ Name = "H", Size = Vector3.new(1.4, 0.3, 9), CFrame = CFrame.new(at + Vector3.new(3, 0.3, 0)), Material = MAT.SmoothPlastic, Color = white })
+	detail({ Name = "H", Size = Vector3.new(4.6, 0.3, 1.4), CFrame = CFrame.new(at + Vector3.new(0, 0.3, 0)), Material = MAT.SmoothPlastic, Color = white })
+	windsock(at + Vector3.new(15, 0, -6))
+end
+
+-- A wooden notice board with pinned jobs, outside the expedition office.
+local function jobBoard(at: Vector3, facing: Vector3): BasePart
+	local cf = CFrame.lookAt(at + Vector3.new(0, 4.4, 0), Vector3.new(facing.X, at.Y + 4.4, facing.Z))
+	local board = part({ Name = "JobBoard", Size = Vector3.new(8, 5, 0.4), CFrame = cf, Material = MAT.WoodPlanks, Color = Color3.fromRGB(122, 92, 62) })
+	board.Parent = folders.Props
+	for _, s in { -1, 1 } do
+		detail({ Name = "Post", Size = Vector3.new(0.5, 7.6, 0.5), CFrame = cf * CFrame.new(s * 3.7, -0.9, 0.3), Material = MAT.Wood, Color = Color3.fromRGB(96, 72, 50) })
+	end
+	detail({ Name = "BoardRoof", Size = Vector3.new(9, 0.25, 1.6), CFrame = cf * CFrame.new(0, 2.8, -0.2) * CFrame.Angles(math.rad(-18), 0, 0), Material = MAT.CorrodedMetal, Color = Color3.fromRGB(120, 60, 46) })
+	paintedSign(cf * CFrame.new(0, 3.5, -0.3), Vector2.new(6, 1.3), "JOB BOARD", folders.Props, Color3.fromRGB(255, 220, 90))
+	-- pinned notes, some fresh, some old
+	for i = 0, 7 do
+		local col, row = i % 4, math.floor(i / 4)
+		local note = detail({
+			Name = "Note",
+			Size = Vector3.new(1.5, 1.8, 0.05),
+			CFrame = cf * CFrame.new(-2.7 + col * 1.8 + deco:NextNumber(-0.2, 0.2), 0.9 - row * 2.1 + deco:NextNumber(-0.15, 0.15), -0.24) * CFrame.Angles(0, 0, math.rad(deco:NextNumber(-8, 8))),
+			Material = MAT.SmoothPlastic,
+			Color = if i % 3 == 0 then Color3.fromRGB(250, 236, 150) else Color3.fromRGB(246, 244, 236),
+		})
+		detail({ Name = "Pin", Shape = Enum.PartType.Ball, Size = Vector3.one * 0.18, CFrame = note.CFrame * CFrame.new(0, 0.75, -0.06), Material = MAT.SmoothPlastic, Color = Color3.fromRGB(200, 40, 40) })
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Front
+		gui.PixelsPerStud = 50
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.fromScale(0.86, 0.8)
+		t.Position = UDim2.fromScale(0.07, 0.12)
+		t.Font = Enum.Font.PermanentMarker
+		t.TextScaled = true
+		t.TextColor3 = Color3.fromRGB(40, 36, 40)
+		t.Text = ({ "LOAD\nC1", "O2\nC2", "ROTA\nTION", "CLEAN\nUP", "ROPE\nC1", "TENT\nC3", "FOOD\nC1", "STOCK\nC4" })[i + 1]
+		t.Parent = gui
+		gui.Parent = note
+	end
+	return board
+end
+
+-- A string of bulbs between two points; a few of them really light up.
+local function lightString(a: Vector3, b: Vector3)
+	local n = math.floor((b - a).Magnitude / 3)
+	for i = 1, n do
+		local t = i / (n + 1)
+		local p = a:Lerp(b, t) - Vector3.new(0, math.sin(t * math.pi) * 1.2, 0)
+		local bulb = detail({ Name = "Bulb", Shape = Enum.PartType.Ball, Size = Vector3.one * 0.35, CFrame = CFrame.new(p), Material = MAT.Neon, Color = Color3.fromRGB(255, 210, 140) })
+		if i % 4 == 0 then
+			local l = Instance.new("PointLight")
+			l.Range = 12
+			l.Brightness = 0.8
+			l.Color = Color3.fromRGB(255, 190, 120)
+			l.Parent = bulb
+		end
+	end
+	line(a, b, 0.05, Color3.fromRGB(30, 30, 30))
+end
+
 local function buildBaseCamp()
 	registerCamp("Base Camp", 0, 130, true)
 	local function at(x: number, z: number): Vector3
 		return groundAt(x, z)
 	end
 	MountainBuilder.Spawn = CFrame.lookAt(at(4, 28) + Vector3.new(0, 4, 0), at(4, 60) + Vector3.new(0, 4, 0))
+	local plaza = at(2, 24)
 
 	-- the mess tent: big and yellow, where the team eats and keeps warm
-	local mess = makeTent(at(-46, -10), Color3.fromRGB(214, 170, 50), 0.2, 2.2)
-	addPrompt("Mess", mess.PrimaryPart :: BasePart, "Eat, drink, warm up", "Mess tent", 14)
-	makeKitchen(at(-64, 14))
-	makeTent(at(-74, 24), Color3.fromRGB(90, 110, 140), -0.4, 1.4)
+	local mess = frameTent(at(-46, -8), plaza, 16, 22, 7.5, 11.5, Color3.fromRGB(222, 178, 46), "MESS\nTENT")
+	addPrompt("Mess", mess.Door, "Eat, drink, warm up", "Mess tent", 14)
+	do
+		local inside = mess.CFrame
+		local top = folding(inside * CFrame.new(0, 0, 1), 3.2, 12, mess.Model)
+		for _, s in { -1, 1 } do
+			detail({ Name = "Bench", Size = Vector3.new(1, 1.6, 12), CFrame = inside * CFrame.new(s * 2.8, 0.8, 1), Material = MAT.WoodPlanks, Color = Color3.fromRGB(130, 96, 60), Parent = mess.Model })
+		end
+		for k = -2, 2 do
+			detail({ Name = "Mug", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 0.32, 0.32), CFrame = top * CFrame.new(deco:NextNumber(-1, 1), 0.2, k * 2.2) * CFrame.Angles(0, 0, math.pi / 2), Material = MAT.SmoothPlastic, Color = Color3.fromRGB(200, 60, 50), Parent = mess.Model })
+		end
+		detail({ Name = "Thermos", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.2, 0.5, 0.5), CFrame = top * CFrame.new(0, 0.6, -3) * CFrame.Angles(0, 0, math.pi / 2), Material = MAT.Metal, Color = Color3.fromRGB(180, 40, 40), Parent = mess.Model })
+	end
+	makeKitchen(at(-66, 16))
+	makeTent(at(-76, 28), Color3.fromRGB(90, 110, 140), -0.4, 1.4)
 
-	-- the depot: oxygen, food, fuel, rope and hardware
+	-- the depot: everything you need, free. Oxygen on the table.
 	local tarp = part({
 		Name = "Depot",
 		Size = Vector3.new(16, 0.2, 7),
 		CFrame = CFrame.new(at(34, -6) + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0.05, 0),
 		Material = MAT.Fabric,
-		Color = Color3.fromRGB(62, 76, 66),
+		Color = Color3.fromRGB(46, 70, 150),
 	})
 	tarp.Parent = folders.Props
-	addPrompt("Depot", tarp, "Pack supplies", "Expedition depot", 12)
+	addPrompt("Depot", tarp, "Pack supplies (free)", "Expedition depot", 12)
+	do
+		local tcf = CFrame.lookAt(tarp.Position + Vector3.new(-2, 0, 5), plaza) * CFrame.new(0, 0, 0)
+		local top = folding(tcf, 6, 2.2, folders.Props)
+		local colors = { Color3.fromRGB(230, 90, 30), Color3.fromRGB(240, 190, 40), Color3.fromRGB(200, 40, 40) }
+		for k = 0, 5 do
+			cylinderBottle(top * CFrame.new(-2.2 + k * 0.85, 0.3, deco:NextNumber(-0.2, 0.2)) * CFrame.Angles(0, math.pi / 2 + deco:NextNumber(-0.1, 0.1), 0), colors[k % 3 + 1], folders.Props)
+		end
+		paintedSign(tcf * CFrame.new(0, 4.6, 0.8), Vector2.new(5.4, 2), "OXYGEN\n& SUPPLIES", folders.Props)
+		detail({ Name = "SignPole", Size = Vector3.new(0.2, 4.6, 0.2), CFrame = tcf * CFrame.new(-2.9, 2.3, 0.9), Material = MAT.Wood, Color = Color3.fromRGB(96, 72, 50) })
+		detail({ Name = "SignPole", Size = Vector3.new(0.2, 4.6, 0.2), CFrame = tcf * CFrame.new(2.9, 2.3, 0.9), Material = MAT.Wood, Color = Color3.fromRGB(96, 72, 50) })
+	end
 	for i = 0, 8 do
-		detail({
-			Name = "O2Stack",
-			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(1.9, 0.45, 0.45),
-			CFrame = CFrame.new(tarp.Position + Vector3.new(-6 + (i % 3) * 0.5, 0.35 + math.floor(i / 3) * 0.45, -2 + (i % 3) * 0.5))
-				* CFrame.Angles(0, math.pi / 2, 0),
-			Material = MAT.Metal,
-			Color = Color3.fromRGB(190, 160, 60),
-		})
+		cylinderBottle(
+			CFrame.new(tarp.Position + Vector3.new(-6 + (i % 3) * 0.6, 0.4 + math.floor(i / 3) * 0.55, -2 + (i % 3) * 0.6)) * CFrame.Angles(0, math.pi / 2, 0),
+			if i % 2 == 0 then Color3.fromRGB(230, 90, 30) else Color3.fromRGB(240, 190, 40),
+			folders.Detail
+		)
 	end
 	for i = 1, 4 do
-		detail({
-			Name = "Barrel",
-			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(2.6, 1.8, 1.8),
-			CFrame = CFrame.new(tarp.Position + Vector3.new(-2 + i * 2.1, 1.3, 2.4)) * CFrame.Angles(0, 0, math.pi / 2),
-			Material = MAT.Plastic,
-			Color = Color3.fromRGB(44, 70, 110),
-		})
+		barrel(tarp.Position + Vector3.new(-2 + i * 2.2, 0, 2.4), Color3.fromRGB(40, 80, 160))
 	end
 	for _, item in { "Rope", "IceAxe", "Crampons", "Helmet", "Pack" } do
-		local look = Assets.fit(
-			item,
-			CFrame.new(tarp.Position + Vector3.new(rng:NextNumber(0, 6), 0.9, rng:NextNumber(-2, 0))),
-			Vector3.new(1.6, 1.6, 1.6),
-			true
-		)
+		local look = Assets.fit(item, CFrame.new(tarp.Position + Vector3.new(deco:NextNumber(0, 6), 0.9, deco:NextNumber(-2, 0))), Vector3.new(1.6, 1.6, 1.6), true)
 		if look then
 			look.Parent = folders.Props
 		end
 	end
+	for k = 1, 5 do
+		rubbishBag(tarp.Position + Vector3.new(9 + deco:NextNumber(-1, 2), 0, -1 + k * 0.9 + deco:NextNumber(-0.4, 0.4)))
+	end
+	waterTank(CFrame.new(at(14, -14)) * CFrame.Angles(0, 0.3, 0))
+	barrel(at(19, -12), Color3.fromRGB(40, 80, 160))
+	barrel(at(20, -15), Color3.fromRGB(40, 80, 160))
 
-	-- the doctor's tent
-	local med = makeTent(at(64, -34), Color3.fromRGB(230, 230, 226), -0.3, 1.6)
-	addPrompt("Doctor", med.PrimaryPart :: BasePart, "See the doctor", "Medical tent", 12)
-	detail({
-		Name = "RedCross",
-		Size = Vector3.new(0.5, 1.6, 0.1),
-		CFrame = (med.PrimaryPart :: BasePart).CFrame * CFrame.new(0, 2.5, -4.9),
-		Color = Color3.fromRGB(180, 40, 36),
-		Material = MAT.Fabric,
-	})
+	-- the outfitter: lighter kit, for rupees earned on the mountain
+	local shop = frameTent(at(42, 22), plaza, 14, 18, 7, 10.5, Color3.fromRGB(196, 44, 40), "OUTFITTER")
+	addPrompt("Shop", shop.Door, "Browse lighter gear", "Outfitter", 12)
+	do
+		local cf = shop.CFrame
+		folding(cf * CFrame.new(0, 0, -5.5), 6, 1.6, shop.Model)
+		for k = -2, 2 do
+			-- down suits hanging on a rail along the back
+			detail({ Name = "Suit", Size = Vector3.new(1.6, 3.6, 0.6), CFrame = cf * CFrame.new(k * 2.2, 3.4, 7.6), Material = MAT.Fabric, Color = ({ Color3.fromRGB(230, 170, 30), Color3.fromRGB(200, 40, 40), Color3.fromRGB(40, 60, 140), Color3.fromRGB(30, 30, 34), Color3.fromRGB(230, 110, 30) })[k + 3], Parent = shop.Model })
+		end
+		detail({ Name = "Rail", Size = Vector3.new(11, 0.15, 0.15), CFrame = cf * CFrame.new(0, 5.3, 7.6), Material = MAT.Metal, Color = Color3.fromRGB(150, 150, 154), Parent = shop.Model })
+		for k = 0, 3 do
+			detail({ Name = "Boot", Size = Vector3.new(1, 1.2, 1.6), CFrame = cf * CFrame.new(-6 + 0.2, 0.7, -3 + k * 2) * CFrame.Angles(0, math.pi / 2, 0), Material = MAT.SmoothPlastic, Color = if k % 2 == 0 then Color3.fromRGB(230, 170, 30) else Color3.fromRGB(40, 40, 44), Parent = shop.Model })
+		end
+	end
+
+	-- the expedition office, with the job board outside
+	local office = frameTent(at(-34, 36), plaza, 12, 14, 6.5, 9.5, Color3.fromRGB(44, 86, 170), "EXPEDITION\nOFFICE")
+	do
+		local cf = office.CFrame
+		folding(cf * CFrame.new(0, 0, 3), 4, 2, office.Model)
+		detail({ Name = "Radio", Size = Vector3.new(1.2, 0.7, 0.8), CFrame = cf * CFrame.new(-1, 3.1, 3), Material = MAT.SmoothPlastic, Color = Color3.fromRGB(40, 40, 44), Parent = office.Model })
+		detail({ Name = "Antenna", Size = Vector3.new(0.06, 1.6, 0.06), CFrame = cf * CFrame.new(-1.4, 4, 3), Material = MAT.Metal, Color = Color3.fromRGB(40, 40, 44), Parent = office.Model })
+	end
+	local jobs = jobBoard(at(-20, 30), plaza)
+	addPrompt("Jobs", jobs, "Look for work", "Job board", 12)
+	MountainBuilder.Markers.Jobs = jobs.Position
+
+	-- the climbers' boards
+	MountainBuilder.Prompts.BoardHigh = infoBoard(at(-14, 44), plaza, "HIGHEST THIS SEASON", Color3.fromRGB(200, 80, 24), Color3.fromRGB(32, 30, 34), Color3.fromRGB(255, 200, 120))
+	MountainBuilder.Prompts.BoardSummits = infoBoard(at(-6, 50), plaza, "SUMMITS", Color3.fromRGB(200, 80, 24), Color3.fromRGB(32, 30, 34), Color3.fromRGB(255, 200, 120))
+
+	-- the comms corner: satellite dish, solar panels, and the forecast
+	local comms = frameTent(at(-62, 50), plaza, 10, 12, 6, 9, Color3.fromRGB(70, 120, 80), "COMMS")
+	satelliteDish(comms.CFrame * CFrame.new(7, -0.2, 2))
+	for k = 0, 2 do
+		solarPanel(comms.CFrame * CFrame.new(-9, -0.2, -3 + k * 3.6))
+	end
+	MountainBuilder.Prompts.BoardWeather = infoBoard(at(-46, 40), plaza, "FORECAST", Color3.fromRGB(40, 90, 160), Color3.fromRGB(246, 246, 242), Color3.fromRGB(30, 40, 70))
+	detail({ Name = "Mast", Size = Vector3.new(0.25, 14, 0.25), CFrame = comms.CFrame * CFrame.new(-5.5, 7, 6.5), Material = MAT.Metal, Color = Color3.fromRGB(180, 180, 184) })
+
+	-- the clinic
+	local med = frameTent(at(64, -30), plaza, 12, 14, 6.5, 9.5, Color3.fromRGB(236, 236, 232), "CLINIC")
+	addPrompt("Doctor", med.Door, "See the doctor", "Clinic", 12)
+	do
+		local cf = med.CFrame
+		detail({ Name = "RedCross", Size = Vector3.new(0.9, 3, 0.1), CFrame = cf * CFrame.new(3.6, 4.4, -7.2), Color = Color3.fromRGB(200, 36, 36), Material = MAT.SmoothPlastic, Parent = med.Model })
+		detail({ Name = "RedCross", Size = Vector3.new(3, 0.9, 0.1), CFrame = cf * CFrame.new(3.6, 4.4, -7.2), Color = Color3.fromRGB(200, 36, 36), Material = MAT.SmoothPlastic, Parent = med.Model })
+		detail({ Name = "Cot", Size = Vector3.new(2.4, 1.4, 6), CFrame = cf * CFrame.new(-3, 0.7, 2), Material = MAT.Fabric, Color = Color3.fromRGB(70, 100, 70), Parent = med.Model })
+		cylinderBottle(cf * CFrame.new(3.5, 0.4, 4) * CFrame.Angles(0, 0.3, 0), Color3.fromRGB(230, 90, 30), med.Model)
+	end
+
+	-- the helipad, for rescues and for the ones who won't walk out
+	helipad(at(86, 12))
 
 	-- your own tent at Base Camp
-	local mine = makeTent(at(18, 40), Color3.fromRGB(200, 96, 40), -0.25)
+	local mine = makeTent(at(18, 44), Color3.fromRGB(200, 96, 40), -0.25)
 	addPrompt("BaseTent", mine.PrimaryPart :: BasePart, "Rest or sleep", "Your tent", 10)
-	makeTent(at(34, 48), Color3.fromRGB(150, 60, 44), 0.3)
-	makeTent(at(2, 56), Color3.fromRGB(60, 110, 90), 0.1)
+	makeTent(at(34, 52), Color3.fromRGB(150, 60, 44), 0.3)
+	makeTent(at(4, 60), Color3.fromRGB(60, 110, 90), 0.1)
+	makeTent(at(48, 44), Color3.fromRGB(220, 170, 40), -0.6)
+
+	-- porters' loads waiting to go up, crates and gas
+	for k = 0, 3 do
+		doko(at(24 + k * 1.8, 4 + deco:NextNumber(-0.6, 0.6)))
+	end
+	for k = 0, 2 do
+		local p = at(-22 + k * 2.4, 2)
+		crate(CFrame.new(p + Vector3.new(0, 0.8, 0)) * CFrame.Angles(0, deco:NextNumber(-0.2, 0.2), 0), 1)
+		if k ~= 1 then
+			crate(CFrame.new(p + Vector3.new(0, 2.4, 0)) * CFrame.Angles(0, deco:NextNumber(-0.3, 0.3), 0), 0.9)
+		end
+	end
+
+	-- lights strung across the camp for the nights
+	local function pole(p: Vector3): Vector3
+		detail({ Name = "LightPole", Size = Vector3.new(0.25, 9, 0.25), CFrame = CFrame.new(p + Vector3.new(0, 4.5, 0)), Material = MAT.Wood, Color = Color3.fromRGB(86, 70, 54) })
+		return p + Vector3.new(0, 8.6, 0)
+	end
+	local p1, p2, p3 = pole(at(-26, 14)), pole(at(12, 12)), pole(at(30, 34))
+	lightString(p1, p2)
+	lightString(p2, p3)
 
 	-- the puja altar: a stone chorten with prayer flags running out from it
 	local altar = at(-10, 74)
@@ -1070,7 +1507,7 @@ local function buildBaseCamp()
 	})
 	local mast = altar + Vector3.new(0, 14, 0)
 	for i = 0, 4 do
-		local a = i / 5 * math.pi * 2
+		local a = i / 5 * math.pi * 2 + 0.6
 		local far = at(-10 + math.cos(a) * 34, 74 + math.sin(a) * 34) + Vector3.new(0, 0.5, 0)
 		makeFlagLine(mast, far, false)
 	end
@@ -1080,10 +1517,15 @@ local function buildBaseCamp()
 	local guide = makeGuide(CFrame.lookAt(at(-6, 22) + Vector3.new(0, 3, 0), at(-6, 0) + Vector3.new(0, 3, 0)))
 	MountainBuilder.Prompts.Guide = guide
 	makeSign(CFrame.new(at(-24, 120) + Vector3.new(0, 4, 0)) * CFrame.Angles(0, math.pi, 0), "Icefall  ->\nKharaan Spire 8,546 m")
-	makeSign(CFrame.new(at(14, 10) + Vector3.new(0, 4, 0)) * CFrame.Angles(0, math.pi, 0), "Base Camp 5,150 m")
+	local signCf = CFrame.lookAt(at(14, 10) + Vector3.new(0, 5, 0), Vector3.new(plaza.X, at(14, 10).Y + 5, plaza.Z))
+	paintedSign(signCf, Vector2.new(7, 3), "KHARAAN SPIRE\nBASE CAMP 5,150 m", folders.Props)
+	for _, s in { -1, 1 } do
+		detail({ Name = "SignPost", Size = Vector3.new(0.4, 6, 0.4), CFrame = signCf * CFrame.new(s * 3.1, -2.2, 0.2), Material = MAT.Wood, Color = Color3.fromRGB(80, 64, 50) })
+	end
 	MountainBuilder.Markers.Guide = guide.Position
 	MountainBuilder.Markers.Depot = tarp.Position
-	MountainBuilder.Markers.Mess = (mess.PrimaryPart :: BasePart).Position
+	MountainBuilder.Markers.Mess = mess.Door.Position
+	MountainBuilder.Markers.Shop = shop.Door.Position
 	MountainBuilder.Markers.Icefall = at(-40, 360)
 end
 

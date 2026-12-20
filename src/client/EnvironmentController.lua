@@ -19,8 +19,8 @@ local EnvironmentController = {}
 
 local player = Players.LocalPlayer
 
-local HAZE = { Clear = 0.24, Overcast = 0.36, Wind = 0.34, Snow = 0.5, Storm = 0.68 }
-local HAZE_SOFT = { Clear = 1.1, Overcast = 2, Wind = 1.6, Snow = 2.4, Storm = 3 }
+local HAZE = { Clear = 0.2, Overcast = 0.36, Wind = 0.34, Snow = 0.5, Storm = 0.68 }
+local HAZE_SOFT = { Clear = 0.85, Overcast = 2, Wind = 1.6, Snow = 2.4, Storm = 3 }
 local GLARE = { Clear = 0.45, Overcast = 0.05, Wind = 0.2, Snow = 0, Storm = 0 }
 local SNOW_RATE = { Clear = 0, Overcast = 6, Wind = 40, Snow = 160, Storm = 380 }
 local WIND_LEVEL = { Clear = 0.25, Overcast = 0.35, Wind = 0.65, Snow = 0.55, Storm = 0.9 }

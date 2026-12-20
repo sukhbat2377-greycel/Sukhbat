@@ -81,7 +81,7 @@ function EnvironmentService.setupLighting()
 	Lighting.GeographicLatitude = 36
 	Lighting.Brightness = 3
 	Lighting.Ambient = Color3.fromRGB(70, 74, 86)
-	Lighting.OutdoorAmbient = Color3.fromRGB(126, 134, 152)
+	Lighting.OutdoorAmbient = Color3.fromRGB(138, 144, 160)
 	Lighting.EnvironmentDiffuseScale = 1
 	Lighting.EnvironmentSpecularScale = 1
 	Lighting.ExposureCompensation = 0.1
@@ -148,11 +148,16 @@ function EnvironmentService.start()
 	EnvironmentService.setupLighting()
 	setWeather("Clear")
 
-	-- weather cycle
+	-- weather cycle; the next change is decided ahead, so Base Camp can
+	-- forecast it (the board in the comms tent, the weather radio)
 	task.spawn(function()
 		while true do
-			task.wait(rng:NextNumber(Config.Weather.MinDuration, Config.Weather.MaxDuration))
-			setWeather(pickWeather(ReplicatedStorage:GetAttribute("Weather")))
+			local wait = rng:NextNumber(Config.Weather.MinDuration, Config.Weather.MaxDuration)
+			local nextWeather = pickWeather(ReplicatedStorage:GetAttribute("Weather"))
+			ReplicatedStorage:SetAttribute("NextWeather", nextWeather)
+			ReplicatedStorage:SetAttribute("NextWeatherAt", workspace:GetServerTimeNow() + wait)
+			task.wait(wait)
+			setWeather(nextWeather)
 		end
 	end)
 
