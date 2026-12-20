@@ -1,5 +1,8 @@
 # Climb
 
+> Working on this with Claude Code? Start with [CLAUDE.md](CLAUDE.md) and
+> [docs/HANDOFF_PROMPT.md](docs/HANDOFF_PROMPT.md).
+
 A slow, serious high-altitude expedition game for Roblox. You climb an
 8,546 m peak, the fictional **Kharaan Spire**, the way real expeditions do:
 long walks on snow and ice, fixed ropes, ladders over crevasses, camps you
