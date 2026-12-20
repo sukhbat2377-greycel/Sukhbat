@@ -151,30 +151,41 @@ local function build()
 	})
 
 	-- centre: title, thought, hint, busy bar
-	refs.title = label({
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0.16, 0),
-		Size = UDim2.new(0.8, 0, 0, 44),
-		TextSize = 36,
-		Font = Enum.Font.Antique,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextTransparency = 1,
-		TextStrokeTransparency = 1,
-		Text = "",
-		Parent = gui,
-	})
+	local thoughtBox = Instance.new("Frame")
+	thoughtBox.Name = "Narration"
+	thoughtBox.AnchorPoint = Vector2.new(0.5, 0)
+	thoughtBox.Position = UDim2.new(0.5, 0, 0.25, 0)
+	thoughtBox.Size = UDim2.fromOffset(520, 0)
+	thoughtBox.AutomaticSize = Enum.AutomaticSize.Y
+	thoughtBox.BackgroundColor3 = Color3.fromRGB(252, 250, 244)
+	thoughtBox.BackgroundTransparency = 1
+	thoughtBox.BorderSizePixel = 0
+	thoughtBox.Visible = false
+	thoughtBox.Parent = gui
+	refs.thoughtStroke = Instance.new("UIStroke")
+	refs.thoughtStroke.Thickness = 3
+	refs.thoughtStroke.Color = Color3.fromRGB(20, 16, 22)
+	refs.thoughtStroke.Transparency = 1
+	refs.thoughtStroke.Parent = thoughtBox
+	local tpad = Instance.new("UIPadding")
+	tpad.PaddingTop = UDim.new(0, 10)
+	tpad.PaddingBottom = UDim.new(0, 10)
+	tpad.PaddingLeft = UDim.new(0, 16)
+	tpad.PaddingRight = UDim.new(0, 16)
+	tpad.Parent = thoughtBox
+	refs.thoughtBox = thoughtBox
 	refs.thought = label({
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0.27, 0),
-		Size = UDim2.new(0.6, 0, 0, 60),
-		TextSize = 22,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		TextSize = 21,
 		Font = Enum.Font.Antique,
 		TextWrapped = true,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextColor3 = Color3.fromRGB(226, 224, 214),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Color3.fromRGB(24, 20, 26),
+		TextStrokeTransparency = 1,
 		TextTransparency = 1,
 		Text = "",
-		Parent = gui,
+		Parent = thoughtBox,
 	})
 	refs.hint = label({
 		AnchorPoint = Vector2.new(0.5, 1),
@@ -282,39 +293,41 @@ local function pushLog(text: string, color: Color3, duration: number)
 	end)
 end
 
-local titleToken = 0
+-- Big moments become a manga panel (Manga.lua): "Title  ·  subtitle".
 local function showTitle(text: string)
-	titleToken += 1
-	local token = titleToken
-	local t = refs.title
-	t.Text = text
-	TweenService:Create(t, TweenInfo.new(1.2), { TextTransparency = 0, TextStrokeTransparency = 0.7 }):Play()
-	task.delay(5, function()
-		if token == titleToken then
-			TweenService:Create(t, TweenInfo.new(1.5), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
-		end
-	end)
+	local a, b = string.match(text, "^(.-)%s+·%s+(.+)$")
+	State.fire("Panel", a or text, b)
 end
 
+-- The climber's thoughts, in a manga narration box: white, inked border,
+-- typed out letter by letter.
 local thoughtToken = 0
 local function showThought(text: string)
 	thoughtToken += 1
 	local token = thoughtToken
+	local box = refs.thoughtBox
 	local t = refs.thought
+	local st = refs.thoughtStroke
 	t.Text = ""
 	t.TextTransparency = 0
-	t.TextStrokeTransparency = 0.8
+	box.BackgroundTransparency = 0.04
+	st.Transparency = 0
+	box.Visible = true
+	box.Rotation = (math.random() - 0.5) * 3
 	task.spawn(function()
 		for i = 1, #text do
 			if token ~= thoughtToken then
 				return
 			end
 			t.Text = string.sub(text, 1, i)
-			task.wait(0.035)
+			task.wait(0.03)
 		end
 		task.wait(5)
 		if token == thoughtToken then
-			TweenService:Create(t, TweenInfo.new(2), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+			local info = TweenInfo.new(1.5)
+			TweenService:Create(t, info, { TextTransparency = 1 }):Play()
+			TweenService:Create(box, info, { BackgroundTransparency = 1 }):Play()
+			TweenService:Create(st, info, { Transparency = 1 }):Play()
 		end
 	end)
 end

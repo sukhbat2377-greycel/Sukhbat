@@ -7,6 +7,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Climb")
 local Remotes = require(Shared.Remotes)
+local Cosmetics = require(Shared.Cosmetics)
+local AnimeFace = require(Shared.AnimeFace)
 local State = require(script.Parent.State)
 
 local Tutorial = {}
@@ -134,6 +136,7 @@ local goalLabel: TextLabel
 local waypoint: BillboardGui
 local waypointPart: BasePart
 local current = 1
+local dorjFace: any = nil
 
 local function build()
 	gui = Instance.new("ScreenGui")
@@ -153,46 +156,95 @@ local function build()
 	panel.Name = "Panel"
 	panel.AnchorPoint = Vector2.new(1, 0)
 	panel.Position = UDim2.new(1, -16, 0, 52)
-	panel.Size = UDim2.new(0, 430, 0, 176)
-	panel.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
-	panel.BackgroundTransparency = 0.3
+	panel.Size = UDim2.new(0, 500, 0, 176)
+	panel.BackgroundColor3 = Color3.fromRGB(252, 250, 244)
 	panel.BorderSizePixel = 0
+	panel.Rotation = -0.8
 	panel.Parent = gui
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 8)
-	corner.Parent = panel
+	local ink = Instance.new("UIStroke")
+	ink.Thickness = 4
+	ink.Color = Color3.fromRGB(20, 16, 22)
+	ink.Parent = panel
+
+	-- Dorj's portrait, drawn like a manga panel inset
+	local inset = Instance.new("Frame")
+	inset.Position = UDim2.new(0, 12, 0, 12)
+	inset.Size = UDim2.new(0, 104, 0, 120)
+	inset.BackgroundColor3 = Color3.fromRGB(214, 226, 238)
+	inset.BorderSizePixel = 0
+	inset.ClipsDescendants = true
+	inset.Parent = panel
+	local insetInk = Instance.new("UIStroke")
+	insetInk.Thickness = 3
+	insetInk.Color = Color3.fromRGB(20, 16, 22)
+	insetInk.Parent = inset
+	local dorjLook = Cosmetics.Dorj
+	local faceBack = Instance.new("Frame")
+	faceBack.AnchorPoint = Vector2.new(0.5, 0.5)
+	faceBack.Position = UDim2.fromScale(0.5, 0.62)
+	faceBack.Size = UDim2.fromOffset(84, 100)
+	faceBack.BackgroundColor3 = Cosmetics.get(dorjLook, "Skin").Color or Color3.new(0.6, 0.4, 0.3)
+	faceBack.BorderSizePixel = 0
+	faceBack.Parent = inset
+	local fc = Instance.new("UICorner")
+	fc.CornerRadius = UDim.new(0.45, 0)
+	fc.Parent = faceBack
+	local hat = Instance.new("Frame")
+	hat.AnchorPoint = Vector2.new(0.5, 0.5)
+	hat.Position = UDim2.fromScale(0.5, 0.2)
+	hat.Size = UDim2.fromOffset(104, 52)
+	hat.BackgroundColor3 = Cosmetics.get(dorjLook, "Hat").Color or Color3.new(0.4, 0.25, 0.15)
+	hat.BorderSizePixel = 0
+	hat.Parent = inset
+	local hc = Instance.new("UICorner")
+	hc.CornerRadius = UDim.new(0.5, 0)
+	hc.Parent = hat
+	local faceHolder = Instance.new("Frame")
+	faceHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+	faceHolder.Position = UDim2.fromScale(0.5, 0.64)
+	faceHolder.Size = UDim2.fromOffset(128, 128)
+	faceHolder.BackgroundTransparency = 1
+	faceHolder.ZIndex = 2
+	faceHolder.Parent = inset
+	dorjFace = AnimeFace.new(faceHolder, dorjLook)
+	dorjFace:expr("Smile")
+	RunService.RenderStepped:Connect(function()
+		if gui.Enabled and dorjFace then
+			dorjFace:update()
+		end
+	end)
 
 	local who = Instance.new("TextLabel")
 	who.BackgroundTransparency = 1
-	who.Position = UDim2.new(0, 14, 0, 8)
-	who.Size = UDim2.new(1, -28, 0, 18)
-	who.Font = Enum.Font.GothamBold
-	who.TextSize = 14
-	who.TextColor3 = Color3.fromRGB(230, 180, 90)
+	who.Position = UDim2.new(0, 130, 0, 8)
+	who.Size = UDim2.new(1, -144, 0, 22)
+	who.Font = Enum.Font.Bangers
+	who.TextSize = 22
+	who.TextColor3 = Color3.fromRGB(200, 40, 50)
 	who.TextXAlignment = Enum.TextXAlignment.Left
 	who.Text = "DORJ"
 	who.Parent = panel
 
 	sayLabel = Instance.new("TextLabel")
 	sayLabel.BackgroundTransparency = 1
-	sayLabel.Position = UDim2.new(0, 14, 0, 28)
-	sayLabel.Size = UDim2.new(1, -28, 0, 96)
-	sayLabel.Font = Enum.Font.SourceSansItalic
+	sayLabel.Position = UDim2.new(0, 130, 0, 32)
+	sayLabel.Size = UDim2.new(1, -144, 0, 92)
+	sayLabel.Font = Enum.Font.Antique
 	sayLabel.TextSize = 18
 	sayLabel.TextWrapped = true
-	sayLabel.TextColor3 = Color3.fromRGB(240, 240, 236)
+	sayLabel.TextColor3 = Color3.fromRGB(24, 20, 26)
 	sayLabel.TextXAlignment = Enum.TextXAlignment.Left
 	sayLabel.TextYAlignment = Enum.TextYAlignment.Top
 	sayLabel.Parent = panel
 
 	goalLabel = Instance.new("TextLabel")
 	goalLabel.BackgroundTransparency = 1
-	goalLabel.Position = UDim2.new(0, 14, 1, -44)
-	goalLabel.Size = UDim2.new(1, -120, 0, 36)
-	goalLabel.Font = Enum.Font.GothamMedium
+	goalLabel.Position = UDim2.new(0, 130, 1, -44)
+	goalLabel.Size = UDim2.new(1, -244, 0, 36)
+	goalLabel.Font = Enum.Font.GothamBold
 	goalLabel.TextSize = 14
 	goalLabel.TextWrapped = true
-	goalLabel.TextColor3 = Color3.fromRGB(150, 220, 160)
+	goalLabel.TextColor3 = Color3.fromRGB(30, 110, 60)
 	goalLabel.TextXAlignment = Enum.TextXAlignment.Left
 	goalLabel.Parent = panel
 
@@ -200,8 +252,8 @@ local function build()
 	skip.AnchorPoint = Vector2.new(1, 1)
 	skip.Position = UDim2.new(1, -10, 1, -10)
 	skip.Size = UDim2.new(0, 96, 0, 26)
-	skip.BackgroundColor3 = Color3.fromRGB(50, 50, 55)
-	skip.TextColor3 = Color3.fromRGB(220, 220, 215)
+	skip.BackgroundColor3 = Color3.fromRGB(236, 232, 224)
+	skip.TextColor3 = Color3.fromRGB(24, 20, 26)
 	skip.Font = Enum.Font.GothamMedium
 	skip.TextSize = 13
 	skip.Text = "Skip tutorial"

@@ -17,6 +17,9 @@ local EVENTS = {
 	"PitchTent", -- client -> server
 	"TutorialStep", -- client -> server: step index reached
 	"OwnRopeReset", -- client -> server: pull your own rope and protection down
+	"SetLook", -- client -> server: { slot = item id } to wear (owned items only)
+	"PreviewLook", -- client -> server: try a look on for 30 s in the wardrobe
+	"StudioGrant", -- client -> server: Studio only, give a Robux item for testing
 }
 
 local FUNCTIONS = {

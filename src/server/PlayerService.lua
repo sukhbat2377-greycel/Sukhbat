@@ -11,6 +11,7 @@ local Remotes = require(Shared.Remotes)
 local Items = require(Shared.Items)
 local BodyService = require(script.Parent.BodyService)
 local ExpeditionService = require(script.Parent.ExpeditionService)
+local CosmeticsService = require(script.Parent.CosmeticsService)
 
 local PlayerService = {}
 
@@ -30,7 +31,18 @@ end
 
 -- What carries over between sessions. Acclimatization fades while you are
 -- away (about 50 m a real hour), frostbite does not.
-local SAVED = { "Summits", "SummitsNoO2", "BestMeters", "TutorialStep", "TutorialDone", "Acclim", "Frostbite" }
+local SAVED = {
+	"Summits",
+	"SummitsNoO2",
+	"BestMeters",
+	"TutorialStep",
+	"TutorialDone",
+	"Acclim",
+	"Frostbite",
+	"Owned", -- JSON list of bought looks
+	"Look", -- JSON: what you wear
+	"LookSet", -- went through the character creator
+}
 
 local function load(player: Player)
 	local data = nil
@@ -62,11 +74,15 @@ local function load(player: Player)
 			player:SetAttribute("Acclim", math.max(Config.Body.AcclimStart, data.Acclim - 50 * hours))
 		end
 	end
+	player:SetAttribute("DataLoaded", true)
 end
 
-local function save(player: Player)
+local function save(player: Player): boolean
 	if not store then
-		return
+		return false
+	end
+	if player:GetAttribute("DataLoaded") ~= true then
+		return false -- never overwrite saved progress with defaults
 	end
 	local data = { SavedAt = os.time() }
 	for _, key in SAVED do
@@ -78,6 +94,7 @@ local function save(player: Player)
 	if not ok then
 		warn("[Climb] Save failed for", player.Name, err)
 	end
+	return ok
 end
 
 local function makeLeaderstats(player: Player)
@@ -156,6 +173,7 @@ local function onCharacter(player: Player, character: Model)
 end
 
 function PlayerService.start()
+	CosmeticsService.save = save
 	Remotes.event("TutorialStep").OnServerEvent:Connect(function(player, step)
 		if type(step) ~= "number" then
 			return
