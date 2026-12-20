@@ -8,8 +8,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Climb")
 local Remotes = require(Shared.Remotes)
 local Cosmetics = require(Shared.Cosmetics)
-local AnimeFace = require(Shared.AnimeFace)
 local State = require(script.Parent.State)
+local Portrait = require(script.Parent.Portrait)
 
 local Tutorial = {}
 
@@ -169,45 +169,12 @@ local function build()
 	-- Dorj's portrait, drawn like a manga panel inset
 	local inset = Instance.new("Frame")
 	inset.Position = UDim2.new(0, 12, 0, 12)
-	inset.Size = UDim2.new(0, 104, 0, 120)
+	inset.Size = UDim2.new(0, 104, 0, 124)
 	inset.BackgroundColor3 = Color3.fromRGB(214, 226, 238)
 	inset.BorderSizePixel = 0
 	inset.ClipsDescendants = true
 	inset.Parent = panel
-	local insetInk = Instance.new("UIStroke")
-	insetInk.Thickness = 3
-	insetInk.Color = Color3.fromRGB(20, 16, 22)
-	insetInk.Parent = inset
-	local dorjLook = Cosmetics.Dorj
-	local faceBack = Instance.new("Frame")
-	faceBack.AnchorPoint = Vector2.new(0.5, 0.5)
-	faceBack.Position = UDim2.fromScale(0.5, 0.62)
-	faceBack.Size = UDim2.fromOffset(84, 100)
-	faceBack.BackgroundColor3 = Cosmetics.get(dorjLook, "Skin").Color or Color3.new(0.6, 0.4, 0.3)
-	faceBack.BorderSizePixel = 0
-	faceBack.Parent = inset
-	local fc = Instance.new("UICorner")
-	fc.CornerRadius = UDim.new(0.45, 0)
-	fc.Parent = faceBack
-	local hat = Instance.new("Frame")
-	hat.AnchorPoint = Vector2.new(0.5, 0.5)
-	hat.Position = UDim2.fromScale(0.5, 0.2)
-	hat.Size = UDim2.fromOffset(104, 52)
-	hat.BackgroundColor3 = Cosmetics.get(dorjLook, "Hat").Color or Color3.new(0.4, 0.25, 0.15)
-	hat.BorderSizePixel = 0
-	hat.Parent = inset
-	local hc = Instance.new("UICorner")
-	hc.CornerRadius = UDim.new(0.5, 0)
-	hc.Parent = hat
-	local faceHolder = Instance.new("Frame")
-	faceHolder.AnchorPoint = Vector2.new(0.5, 0.5)
-	faceHolder.Position = UDim2.fromScale(0.5, 0.64)
-	faceHolder.Size = UDim2.fromOffset(128, 128)
-	faceHolder.BackgroundTransparency = 1
-	faceHolder.ZIndex = 2
-	faceHolder.Parent = inset
-	dorjFace = AnimeFace.new(faceHolder, dorjLook)
-	dorjFace:expr("Smile")
+	dorjFace = Portrait.new(inset, Cosmetics.Dorj)
 	RunService.RenderStepped:Connect(function()
 		if gui.Enabled and dorjFace then
 			dorjFace:update()
@@ -302,6 +269,9 @@ local function show(index: number)
 		return
 	end
 	sayLabel.Text = '"' .. s.Say .. '"'
+	if dorjFace then
+		dorjFace:talk(math.min(6, #s.Say * 0.035))
+	end
 	goalLabel.Text = string.format("%d/%d  %s", index, #STEPS, s.Goal)
 	local world = workspace:FindFirstChild("ClimbWorld")
 	local markers = world and world:FindFirstChild("Markers")

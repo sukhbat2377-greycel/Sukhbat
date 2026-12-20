@@ -11,17 +11,21 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Climb")
 local Config = require(Shared.Config)
 local Items = require(Shared.Items)
+local ItemArt = require(Shared.ItemArt)
 local Remotes = require(Shared.Remotes)
 local State = require(script.Parent.State)
 
 local Screens = {}
 
 local player = Players.LocalPlayer
-local WHITE = Color3.fromRGB(240, 240, 236)
-local DIM = Color3.fromRGB(160, 164, 170)
-local PANEL = Color3.fromRGB(14, 16, 20)
-local BUTTON = Color3.fromRGB(44, 50, 58)
-local ACCENT = Color3.fromRGB(214, 120, 54)
+-- printed like the rest of the game's pages: paper and ink
+local WHITE = Color3.fromRGB(24, 20, 26) -- the ink colour for text
+local DIM = Color3.fromRGB(104, 100, 108)
+local PANEL = Color3.fromRGB(250, 248, 242)
+local BUTTON = Color3.fromRGB(232, 228, 220)
+local ACCENT = Color3.fromRGB(255, 214, 80)
+local INK = Color3.fromRGB(24, 20, 26)
+local ROW = Color3.fromRGB(242, 238, 228)
 
 local gui: ScreenGui
 local window: Frame
@@ -33,12 +37,6 @@ local fadeText: TextLabel
 local current: string? = nil
 local currentData: any = nil
 local refreshers: { () -> () } = {}
-
-local function corner(p: Instance, r: number?)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, r or 6)
-	c.Parent = p
-end
 
 local function text(parent: Instance, t: string, size: number, color: Color3?, bold: boolean?): TextLabel
 	local l = Instance.new("TextLabel")
@@ -65,7 +63,11 @@ local function button(parent: Instance, t: string, width: number, onClick: () ->
 	b.Text = t
 	b.Size = UDim2.fromOffset(width, 30)
 	b.Parent = parent
-	corner(b, 5)
+	local st = Instance.new("UIStroke")
+	st.Thickness = 2
+	st.Color = INK
+	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	st.Parent = b
 	b.Activated:Connect(onClick)
 	return b
 end
@@ -95,22 +97,29 @@ local function build()
 	window = Instance.new("Frame")
 	window.AnchorPoint = Vector2.new(0.5, 0.5)
 	window.Position = UDim2.fromScale(0.5, 0.5)
-	window.Size = UDim2.new(0, 560, 0.78, 0)
+	window.Size = UDim2.new(0, 640, 0.8, 0)
 	window.BackgroundColor3 = PANEL
-	window.BackgroundTransparency = 0.08
+	window.BackgroundTransparency = 0
+	window.Rotation = -0.4
 	window.Visible = false
 	window.Parent = gui
-	corner(window, 10)
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(70, 76, 86)
+	stroke.Color = INK
+	stroke.Thickness = 5
 	stroke.Parent = window
+	local bar = Instance.new("Frame")
+	bar.Position = UDim2.fromOffset(0, 50)
+	bar.Size = UDim2.new(1, 0, 0, 5)
+	bar.BackgroundColor3 = INK
+	bar.BorderSizePixel = 0
+	bar.Parent = window
 
 	titleLabel = Instance.new("TextLabel")
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Position = UDim2.fromOffset(18, 12)
 	titleLabel.Size = UDim2.new(1, -80, 0, 30)
-	titleLabel.Font = Enum.Font.Antique
-	titleLabel.TextSize = 28
+	titleLabel.Font = Enum.Font.Bangers
+	titleLabel.TextSize = 34
 	titleLabel.TextColor3 = WHITE
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.Parent = window
@@ -124,11 +133,12 @@ local function build()
 	body = Instance.new("ScrollingFrame")
 	body.BackgroundTransparency = 1
 	body.BorderSizePixel = 0
-	body.Position = UDim2.fromOffset(18, 52)
-	body.Size = UDim2.new(1, -30, 1, -96)
+	body.Position = UDim2.fromOffset(18, 66)
+	body.Size = UDim2.new(1, -30, 1, -110)
 	body.CanvasSize = UDim2.new()
 	body.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	body.ScrollBarThickness = 5
+	body.ScrollBarThickness = 6
+	body.ScrollBarImageColor3 = INK
 	body.Parent = window
 	local list = Instance.new("UIListLayout")
 	list.Padding = UDim.new(0, 8)
@@ -201,17 +211,30 @@ end
 local function itemRow(key: string, rightSide: (Frame) -> ())
 	local def = Items.Defs[key]
 	local row = Instance.new("Frame")
-	row.BackgroundColor3 = Color3.fromRGB(24, 27, 32)
+	row.BackgroundColor3 = ROW
 	row.Size = UDim2.new(1, -6, 0, 0)
 	row.AutomaticSize = Enum.AutomaticSize.Y
 	row.Parent = body
-	corner(row, 6)
+	local rs = Instance.new("UIStroke")
+	rs.Thickness = 2
+	rs.Color = INK
+	rs.Parent = row
+	-- a picture of the thing, so you know what a picket or a jumar is
+	local art = ItemArt.picture(row, key, 62, Color3.fromRGB(228, 226, 218))
+	local artInk = Instance.new("UIStroke")
+	artInk.Thickness = 1.5
+	artInk.Color = INK
+	artInk.Parent = art
+	local minHeight = Instance.new("UISizeConstraint")
+	minHeight.MinSize = Vector2.new(0, 74)
+	minHeight.Parent = row
 	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 10)
+	pad.PaddingLeft = UDim.new(0, 82)
 	pad.PaddingRight = UDim.new(0, 10)
 	pad.PaddingTop = UDim.new(0, 6)
 	pad.PaddingBottom = UDim.new(0, 6)
 	pad.Parent = row
+	art.Position = UDim2.new(0, -76, 0, 0)
 	local left = Instance.new("Frame")
 	left.BackgroundTransparency = 1
 	left.Size = UDim2.new(1, -170, 0, 0)
@@ -390,18 +413,65 @@ local function showPack()
 		Remotes.event("OwnRopeReset"):FireServer()
 	end)
 	text(body, "Medicine buys time. Only going down cures altitude illness.", 12, DIM)
-	local list = text(body, "", 14, WHITE)
+	-- what's in the pack, as pictures
+	local grid = Instance.new("Frame")
+	grid.BackgroundTransparency = 1
+	grid.Size = UDim2.new(1, 0, 0, 0)
+	grid.AutomaticSize = Enum.AutomaticSize.Y
+	grid.Parent = body
+	local gl = Instance.new("UIGridLayout")
+	gl.CellSize = UDim2.fromOffset(110, 124)
+	gl.CellPadding = UDim2.fromOffset(8, 8)
+	gl.SortOrder = Enum.SortOrder.LayoutOrder
+	gl.Parent = grid
+	local water = text(body, "", 14, WHITE, true)
+	local shown = ""
 	table.insert(refreshers, function()
-		local lines = {}
+		local sig = {}
 		for _, key in Items.Order do
+			table.insert(sig, tostring(Items.count(player, key)))
+		end
+		local now = table.concat(sig, ",")
+		water.Text = string.format("Water %.1f L", player:GetAttribute("Water") or 0)
+		if now == shown then
+			return
+		end
+		shown = now
+		for _, c in grid:GetChildren() do
+			if c:IsA("GuiObject") then
+				c:Destroy()
+			end
+		end
+		for i, key in Items.Order do
 			local n = Items.count(player, key)
 			if n > 0 then
 				local def = Items.Defs[key]
-				table.insert(lines, if def.Worn then def.Name else string.format("%d × %s", n, def.Name))
+				local card = Instance.new("Frame")
+				card.LayoutOrder = i
+				card.BackgroundColor3 = ROW
+				card.BorderSizePixel = 0
+				card.Parent = grid
+				local st = Instance.new("UIStroke")
+				st.Thickness = 2
+				st.Color = INK
+				st.Parent = card
+				local art = ItemArt.picture(card, key, 80)
+				art.AnchorPoint = Vector2.new(0.5, 0)
+				art.Position = UDim2.new(0.5, 0, 0, 4)
+				local name = text(card, def.Name, 11, WHITE, true)
+				name.TextXAlignment = Enum.TextXAlignment.Center
+				name.AutomaticSize = Enum.AutomaticSize.None
+				name.Position = UDim2.new(0, 4, 0, 84)
+				name.Size = UDim2.new(1, -8, 0, 36)
+				if not def.Worn then
+					local count = text(card, "x" .. n, 16, WHITE, true)
+					count.Font = Enum.Font.Bangers
+					count.AutomaticSize = Enum.AutomaticSize.None
+					count.Position = UDim2.fromOffset(6, 2)
+					count.Size = UDim2.fromOffset(40, 20)
+				end
 			end
 		end
-		table.insert(lines, string.format("Water %.1f L", player:GetAttribute("Water") or 0))
-		list.Text = table.concat(lines, "\n")
 	end)
 end
 

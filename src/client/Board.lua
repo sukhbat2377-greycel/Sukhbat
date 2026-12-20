@@ -12,6 +12,7 @@ local Remotes = require(Shared.Remotes)
 local Jobs = require(Shared.Jobs)
 local Outfitter = require(Shared.Outfitter)
 local Items = require(Shared.Items)
+local ItemArt = require(Shared.ItemArt)
 
 local Board = {}
 
@@ -231,7 +232,7 @@ end
 --------------------------------------------------------------------------------
 -- the outfitter
 
-local ICON = { Axe = "⛏", Radio = "📻", Bag = "🛏", Tent = "⛺", Boot = "🥾", Suit = "🧥", Bottle = "🧯" }
+local ART = { Axe = "IceAxe", Radio = "Radio", Bag = "SleepingBag", Tent = "Tent", Boot = "Boots", Suit = "DownSuit", Bottle = "O2Bottle" }
 
 local function weightLine(u: Outfitter.Upgrade): string
 	if u.Item == "" then
@@ -269,9 +270,10 @@ local function showShop()
 		art.BorderSizePixel = 0
 		art.Parent = card
 		inked(art, 2)
-		tone(art, 0.75)
-		local glyph = text(art, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 54, Font = Enum.Font.GothamBold, Text = ICON[u.Icon] or "?" })
-		glyph.ZIndex = 2
+		tone(art, 0.8)
+		local vp = ItemArt.picture(art, ART[u.Icon] or "O2Bottle", 96)
+		vp.Size = UDim2.fromScale(1, 1)
+		vp.ZIndex = 2
 		text(card, { Position = UDim2.fromOffset(120, 10), Size = UDim2.new(1, -300, 0, 30), Font = HAND, TextSize = 24, Text = u.Name })
 		text(card, { Position = UDim2.fromOffset(120, 42), Size = UDim2.new(1, -300, 0, 36), TextSize = 14, TextYAlignment = Enum.TextYAlignment.Top, Text = u.Text })
 		text(card, { Position = UDim2.fromOffset(120, 80), Size = UDim2.new(1, -300, 0, 18), Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = GREY, Text = weightLine(u) })

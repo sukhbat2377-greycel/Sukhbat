@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Climb")
 local Remotes = require(Shared.Remotes)
@@ -15,6 +16,7 @@ local Jobs = require(Shared.Jobs)
 local Outfitter = require(Shared.Outfitter)
 local Items = require(Shared.Items)
 local Config = require(Shared.Config)
+local ItemArt = require(Shared.ItemArt)
 local MountainBuilder = require(script.Parent.MountainBuilder)
 local ExpeditionService = require(script.Parent.ExpeditionService)
 
@@ -390,7 +392,25 @@ local function onPlayer(player: Player)
 	end)
 end
 
+-- The gear meshes, copied where clients can see them, for the menu pictures.
+local function shareIcons()
+	local lib = ServerStorage:FindFirstChild("ClimbAssets")
+	if not lib or ReplicatedStorage:FindFirstChild("ClimbIcons") then
+		return
+	end
+	local icons = Instance.new("Folder")
+	icons.Name = "ClimbIcons"
+	for key in ItemArt.Meshes do
+		local src = lib:FindFirstChild(key)
+		if src and src:IsA("Model") then
+			src:Clone().Parent = icons
+		end
+	end
+	icons.Parent = ReplicatedStorage
+end
+
 function BaseCampService.start()
+	shareIcons()
 	Remotes.event("JobAction").OnServerEvent:Connect(jobAction)
 	Remotes.event("ShopBuy").OnServerEvent:Connect(buy)
 	local function hook(key: string, fn: (Player) -> ())
