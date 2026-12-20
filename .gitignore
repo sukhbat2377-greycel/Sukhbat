@@ -3,3 +3,6 @@
 *.rbxm
 *.rbxmx
 sourcemap.json
+
+# owner screenshots and playtest captures (not ours to publish)
+docs/reference/local/
